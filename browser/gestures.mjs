@@ -27,6 +27,16 @@ async function defaults(page, selector, allowed) {
   }
 }
 
+async function setMotionTestPreferences(page, operation, method, drawsBeforeKnown) {
+  await page.addInitScript(({ operation, method, drawsBeforeKnown }) => {
+    localStorage.setItem('block10.operation', operation);
+    localStorage.setItem('block10.answerMethod', method);
+    localStorage.setItem('block10.sound', 'off');
+    let draws = 0;
+    Math.random = () => draws++ === drawsBeforeKnown ? 0 : 0.99;
+  }, { operation, method, drawsBeforeKnown });
+}
+
 for (const operation of ['addition', 'subtraction']) {
   for (const method of ['blocks', 'choices', 'input']) {
     test(`${operation} / ${method}: gestures and answer flow`, async t => {
@@ -79,6 +89,90 @@ for (const operation of ['addition', 'subtraction']) {
     });
   }
 }
+
+for (const [width, height] of [[375, 667], [667, 375], [820, 1180], [1366, 768]]) {
+  for (const operation of ['addition', 'subtraction']) {
+    for (const method of ['blocks', 'choices', 'input']) {
+      test(`${width}×${height} / ${operation} / ${method}: only the answer representation moves`, async t => {
+        const context = await browser.newContext({
+          viewport: { width, height }, hasTouch: width < 1366, reducedMotion: 'no-preference',
+        });
+        t.after(() => context.close());
+        const page = await context.newPage();
+        page.setDefaultTimeout(5000);
+        await setMotionTestPreferences(page, operation, method, 2);
+        await page.goto(url);
+        await page.locator('#play-ten').click();
+        assert.equal(await page.locator(operation === 'addition' ? '#first' : '#answer').textContent(), '7');
+        const correct = page.locator('#supply button').filter({ hasText: /^\s*3\s*$/ });
+        const flight = await correct.evaluate(button => {
+          button.click();
+          button.click();
+          const effects = document.querySelector('#effects');
+          return [effects.querySelectorAll('.flyer').length, effects.querySelectorAll('.number-flyer').length];
+        });
+        assert.deepEqual(flight, method === 'blocks' ? [3, 0] : [0, 1]);
+        await page.locator('#next').waitFor();
+        assert.equal(await page.locator('#second').textContent(), '3');
+        assert.ok(await page.locator('#board.merged').isVisible());
+        assert.ok(await page.locator('#result').isVisible());
+        const historyKey = operation === 'addition' ? 'block10.makeTen.history' : 'block10.subtraction.makeTen.history';
+        const history = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), historyKey);
+        assert.equal(history.length, 1);
+        assert.deepEqual(history[0].attempts, [{ selected: 3, correct: true }]);
+        await page.locator('#next').click();
+        assert.equal(await page.locator('#second').textContent(), '?');
+      });
+    }
+  }
+}
+
+test('two-digit keyboard input flies once and completes after a settings change', async t => {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await setMotionTestPreferences(page, 'addition', 'input', 11);
+  await page.goto(url);
+  await page.getByRole('button', { name: '20 を つくる', exact: true }).click();
+  await page.keyboard.press('1');
+  assert.equal(await page.locator('#second').textContent(), '1');
+  assert.equal(await page.locator('#effects .number-flyer').count(), 0);
+  const flight = await page.locator('.keypad').evaluate(keypad => {
+    keypad.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    document.querySelector('#settings-open').click();
+    document.querySelector('input[name="answer-method"][value="blocks"]').click();
+    return document.querySelector('#effects .number-flyer')?.textContent;
+  });
+  assert.equal(flight, '12');
+  await page.locator('#settings-close').click();
+  await page.locator('#next').waitFor();
+  assert.equal(await page.locator('#second').textContent(), '12');
+  await page.locator('#next').click();
+  assert.ok(await page.locator('#game[data-method="blocks"]').isVisible());
+});
+
+test('going home during a block flight discards the unfinished round', async t => {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await setMotionTestPreferences(page, 'addition', 'blocks', 2);
+  await page.goto(url);
+  await page.locator('#play-ten').click();
+  const correct = page.locator('#supply button').filter({ hasText: /^\s*3\s*$/ });
+  await correct.evaluate(button => {
+    button.click();
+    document.querySelector('#home').click();
+  });
+  await page.locator('#play-ten').click();
+  assert.equal(await page.locator('#effects .flyer').count(), 0);
+  assert.equal(await page.locator('#second').textContent(), '?');
+  assert.equal(await page.evaluate(() => localStorage.getItem('block10.makeTen.history')), null);
+  const answer = 10 - Number(await page.locator('#first').textContent());
+  await page.locator('#supply button').filter({ hasText: new RegExp(`^\\s*${answer}\\s*$`) }).click();
+  await page.locator('#next').waitFor();
+});
 
 test('touch zoom works at home and is suppressed during play', async t => {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });

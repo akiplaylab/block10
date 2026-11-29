@@ -314,11 +314,11 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
   setInputEnabled(false);
   enableSound(soundEnabled);
   const correct = recordAttempt(current, quantity);
-  if (correct && !blocks.length) playSound('place');
-  const [restoreBlocks] = await Promise.all([
-    blocks.length ? showBlockAttempt(current, blocks, correct) : undefined,
-    correct && number && flyNumber(effects, number, second, String(quantity)),
-  ]);
+  const restoreBlocks = blocks.length ? await showBlockAttempt(current, blocks, correct) : undefined;
+  if (correct && !blocks.length) {
+    playSound('place');
+    if (number) await flyNumber(effects, number, second, String(quantity));
+  }
   if (round !== current) return;
 
   if (!correct) {
