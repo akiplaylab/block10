@@ -8,6 +8,7 @@ export function initializeOffline(title: HTMLElement) {
   const testOffline = document.getElementById('offline-test');
   const controlled = workers.controller?.scriptURL === script;
   let registration: ServiceWorkerRegistration | undefined;
+  let registering = false;
   let reloadPending = false;
   let requestedWorker: ServiceWorker | undefined;
 
@@ -23,9 +24,13 @@ export function initializeOffline(title: HTMLElement) {
 
   function checkForUpdate() {
     applyAtTitle();
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible' || !navigator.onLine) return;
 
-    void registration?.update().catch(() => {});
+    if (registration?.active) {
+      void registration.update().catch(() => {});
+    } else if (!registration?.installing && !registration?.waiting) {
+      register();
+    }
     if (testOffline) {
       void fetch(base, { cache: 'no-store' }).then(async response => {
         if (!response.ok) return;
@@ -49,21 +54,28 @@ export function initializeOffline(title: HTMLElement) {
     if (event.persisted) checkForUpdate();
   });
 
-  void workers.register(script, { scope: base, updateViaCache: 'none' }).then(current => {
-    registration = current;
-    function reflectState() {
-      if (current.active?.state === 'activated') status.hidden = false;
-      applyAtTitle();
-    }
-    function watchWorker() {
-      const worker = current.installing ?? current.waiting ?? current.active;
-      worker?.addEventListener('statechange', reflectState);
-      reflectState();
-    }
-    current.addEventListener('updatefound', watchWorker);
-    watchWorker();
-    checkForUpdate();
-  }).catch(() => {});
+  function register() {
+    if (registering) return;
+    registering = true;
+    void workers.register(script, { scope: base, updateViaCache: 'none' }).then(current => {
+      if (registration === current) return;
+      registration = current;
+      function reflectState() {
+        if (current.active?.state === 'activated') status.hidden = false;
+        applyAtTitle();
+      }
+      function watchWorker() {
+        const worker = current.installing ?? current.waiting ?? current.active;
+        worker?.addEventListener('statechange', reflectState);
+        reflectState();
+      }
+      current.addEventListener('updatefound', watchWorker);
+      watchWorker();
+      if (current.active) checkForUpdate();
+    }).catch(() => {}).finally(() => { registering = false; });
+  }
+
+  register();
 
   return applyAtTitle;
 }
