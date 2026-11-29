@@ -450,11 +450,31 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
 }
 
 .complement {
-  --choice-piece: clamp(11px, min(3.8vw, calc(4.4 * var(--viewport-unit, 1vh))), 34px);
-  --choice-gap: clamp(2px, .5vw, 5px);
-  --choice-pad: clamp(5px, 1vw, 12px);
+  --choice-piece: min(1.95vw, calc(3.8 * var(--viewport-unit, 1vh)), 16px);
+  --choice-gap: clamp(2px, .5vw, 3px);
+  --choice-pad: clamp(5px, 1vw, 8px);
   --choice-number-size: clamp(29px, min(8vw, calc(9 * var(--viewport-unit, 1vh))), 72px);
-  --choice-height: calc(var(--choice-number-size) + var(--rows) * (var(--choice-piece) + var(--choice-gap)) + 2 * var(--choice-pad) + 4px);
+}
+
+@media (orientation: portrait) and (max-width: 599px), (orientation: landscape) and (max-height: 580px) {
+  .complement[data-method="blocks"] {
+    --choice-piece: min(5vw, calc(4.2 * var(--viewport-unit, 1vh)), 17px);
+    --choice-gap: 2px;
+    --choice-pad: 4px;
+    --choice-number-size: clamp(21px, calc(5 * var(--viewport-unit, 1vh)), 30px);
+  }
+  .complement[data-method="blocks"] .supply {
+    width: min(94vw, 300px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .complement[data-method="blocks"] .supply .choice {
+    grid-template: auto / calc(1.35 * var(--choice-number-size)) 1fr;
+    align-items: center;
+    justify-items: start;
+    column-gap: 8px;
+    padding-inline: 10px;
+  }
 }
 
 .complement .supply {
@@ -555,18 +575,14 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
 }
 
 #ten-blocks {
-  --preview-cell: clamp(23px, min(10vw, 5.6vh), 52px);
-  display: grid;
-  grid-template-columns: repeat(5, var(--preview-cell));
-  gap: clamp(3px, .7vh, 6px);
+  --tile: min(7.4vw, 5.6vh, 52px);
+  --tile-gap: clamp(2px, .55vh, 5px);
   padding: clamp(4px, 1vh, 8px);
   border: 2px solid white;
   border-radius: 14px;
   background: #f5fbffeb;
   box-shadow: 0 3px 0 var(--operation-shadow);
 }
-
-#ten-blocks .block { aspect-ratio: 1; }
 
 .number-picker {
   display: grid;
@@ -599,7 +615,7 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
 }
 
 .fixed-totals button {
-  --choice-piece: clamp(5px, 1.5vh, 11px);
+  --choice-piece: min(2vw, 1.5vh, 10px);
   --choice-gap: 2px;
   --choice-number-size: clamp(23px, 4.5vh, 38px);
   align-content: center;
@@ -640,7 +656,8 @@ body:has(#total-editor[open]) .mode-card.editing {
   justify-items: center;
   gap: var(--choice-gap);
   width: auto;
-  height: var(--choice-height);
+  height: auto;
+  min-height: 44px;
   padding: var(--choice-pad);
   border: 2px solid white;
   border-radius: clamp(12px, 2.5vw, 25px);
@@ -728,18 +745,26 @@ body:has(#total-editor[open]) .mode-card.editing {
   font-variant-numeric: tabular-nums;
 }
 
-.choice-pieces {
+.block-grid {
   display: grid;
-  align-content: start;
-  grid-template-columns: repeat(5, var(--choice-piece));
-  grid-auto-rows: var(--choice-piece);
-  gap: var(--choice-gap);
+  grid-template-columns: var(--tile-columns);
+  grid-auto-rows: var(--tile);
+  gap: var(--tile-gap);
+  row-gap: calc(2 * var(--tile-gap));
+  --tile-divider: var(--tile-gap);
+}
+
+.block-grid > :nth-child(10n + 6):not(.rainbow-block) { grid-column: 7; }
+
+.choice-pieces {
+  --tile: var(--choice-piece);
+  --tile-gap: var(--choice-gap);
 }
 
 .complement {
-  --cell: min(12vw, calc(calc(23 * var(--viewport-unit, 1vh)) / var(--rows)), 70px);
+  --cell: min(8vw, calc(12 * var(--viewport-unit, 1vh)), 64px);
   --feedback-height: clamp(30px, calc(5 * var(--viewport-unit, 1vh)), 38px);
-  grid-template-rows: auto auto var(--feedback-height) var(--choice-height) auto;
+  grid-template-rows: auto auto var(--feedback-height) auto auto;
   row-gap: clamp(5px, calc(1.5 * var(--viewport-unit, 1vh)), 16px);
 }
 
@@ -751,10 +776,9 @@ body:has(#total-editor[open]) .mode-card.editing {
 .complement .primary { font-size: clamp(21px, calc(5 * var(--viewport-unit, 1vh)), 36px); }
 
 .frame {
+  --tile: var(--cell);
+  --tile-gap: var(--gap);
   position: relative;
-  grid-template-columns: repeat(5, var(--cell));
-  grid-template-rows: repeat(var(--rows), var(--cell));
-  gap: var(--gap);
   padding: var(--pad);
   border: 2px solid white;
   border-radius: clamp(10px, 2vw, 23px);
@@ -781,7 +805,22 @@ body:has(#total-editor[open]) .mode-card.editing {
   font-size: min(72px, calc(var(--cell) - 12px));
 }
 
-.frame.merged .slot { visibility: hidden; }
+.frame.merged .block {
+  background: var(--rainbow);
+  background-size: 500% 100%;
+  background-position: var(--rainbow-position, 0%) 0;
+}
+.frame.merged .block:nth-child(5n + 2) { --rainbow-position: 25%; }
+.frame.merged .block:nth-child(5n + 3) { --rainbow-position: 50%; }
+.frame.merged .block:nth-child(5n + 4) { --rainbow-position: 75%; }
+.frame.merged .block:nth-child(5n) { --rainbow-position: 100%; }
+.frame .rainbow-block {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+.frame .rainbow-block::before { content: none; }
 .frame.flash .slot { animation: flash 155ms ease-in-out both; }
 .slot.trial { opacity: .76; }
 .choice.shake { animation: shake 280ms ease-in-out; }
@@ -803,24 +842,21 @@ body:has(#total-editor[open]) .mode-card.editing {
 }
 .feedback p { margin: 0; white-space: nowrap; }
 .overflow {
-  --extra-piece: clamp(6px, 1.1vh, 8px);
-  display: grid;
-  grid-template-columns: repeat(5, var(--extra-piece));
-  gap: 2px;
+  --tile: clamp(7px, 1.6vh, 12px);
+  --tile-gap: 2px;
 }
-.overflow .block { aspect-ratio: 1; }
 .overflow:empty { display: none; }
 
 @media (orientation: landscape) and (max-height: 580px) {
   .complement {
-    --cell: min(7vw, calc(calc(39 * var(--viewport-unit, 1vh)) / var(--rows)), 60px);
-    --choice-piece: clamp(10px, min(2.5vw, calc(6 * var(--viewport-unit, 1vh))), 30px);
+    --cell: min(2.95vw, calc(17 * var(--viewport-unit, 1vh)), 60px);
     --feedback-height: 30px;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     grid-template-rows: auto auto var(--feedback-height);
     grid-template-areas: "equation actions" "board turn" "feedback feedback";
     column-gap: 8px;
   }
+  .complement .frame { --tile-gap: min(var(--gap), 3px); }
   .complement .equation { grid-area: equation; min-width: auto; }
   .complement .reward { align-self: center; }
   .complement .turn { grid-area: turn; width: 100%; }
@@ -832,6 +868,7 @@ body:has(#total-editor[open]) .mode-card.editing {
 }
 
 @media (orientation: landscape) {
+  #ten-blocks { --tile: min(3vw, 5.6vh, 52px); }
   .title-screen {
     grid-template-columns: auto auto;
     grid-template-areas: "logo picker" "preview picker" "random picker";
@@ -854,7 +891,6 @@ body:has(#total-editor[open]) .mode-card.editing {
   .title-screen { padding-top: 48px; }
   .title-screen .logo { font-size: min(13vw, 60px); }
   .ten-preview { font-size: clamp(25px, 5vh, 36px); }
-  #ten-blocks { --preview-cell: clamp(23px, 4.2vh, 34px); }
   .fixed-totals button { --choice-piece: clamp(5px, 1vh, 8px); }
 }
 
@@ -1000,6 +1036,7 @@ body:has(#total-editor[open]) .mode-card.editing {
 .answer-option input { margin: 0; accent-color: #4c65b4; }
 .method-preview { display: grid; justify-items: center; gap: 2px; font: 800 12px / 1 system-ui, sans-serif; }
 .preview-tiles, .preview-choices, .preview-choices b { display: flex; align-items: center; gap: 2px; }
+.preview-tiles > :nth-child(6) { margin-inline-start: 4px; }
 .method-preview i { width: 7px; height: 7px; box-shadow: none; }
 .preview-choices b, .preview-input { padding: 2px 4px; border-radius: 4px; background: #ffedcb; color: #9c4709; }
 
@@ -1023,7 +1060,7 @@ body:has(#total-editor[open]) .mode-card.editing {
 
 .complement[data-method="blocks"]:has(#next[hidden]) {
   grid-template-areas: "equation" "board" "feedback" "turn";
-  grid-template-rows: auto auto var(--feedback-height) var(--choice-height);
+  grid-template-rows: auto auto var(--feedback-height) auto;
 }
 
 @media (orientation: landscape) and (max-height: 580px) {

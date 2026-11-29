@@ -37,6 +37,87 @@ async function setMotionTestPreferences(page, operation, method, drawsBeforeKnow
   }, { operation, method, drawsBeforeKnown });
 }
 
+async function assertBlockRows(tiles, quantity) {
+  const bounds = await tiles.evaluateAll(elements => elements.map(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x, y, width, height };
+  }));
+  assert.equal(bounds.length, quantity);
+  for (const [index, tile] of bounds.entries()) {
+    const column = index % 10;
+    const rowStart = bounds[index - column];
+    assert.equal(tile.y, rowStart.y);
+    assert.equal(tile.x, bounds[column].x);
+    assert.equal(tile.width, bounds[0].width);
+    assert.equal(tile.height, bounds[0].height);
+    if (column === 5) assert.ok(tile.x - bounds[index - 1].x > bounds[1].x - bounds[0].x);
+    if (index === 10) assert.ok(tile.y > bounds[0].y + bounds[0].height);
+  }
+  return bounds[0].width;
+}
+
+for (const viewport of [
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+  { width: 768, height: 1024 },
+  { width: 1366, height: 768 },
+]) {
+  test(`blocks group by five and wrap at ten on ${viewport.width} × ${viewport.height}`, async t => {
+    const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await setMotionTestPreferences(page, 'addition', 'blocks', -1);
+    await page.goto(url);
+    const tiles = page.locator('#board .slot');
+    let firstWidth;
+    for (const total of [7, 10, 11, 13, 17, 20]) {
+      if (total === 11) await page.locator('[data-range="upper"]').click();
+      await page.locator(`button[data-total="${total}"]`).click();
+      const width = await assertBlockRows(tiles, total);
+      firstWidth ??= width;
+      assert.equal(width, firstWidth);
+      for (const choice of await page.locator('#supply .choice').all()) {
+        const quantity = Number(await choice.innerText());
+        await assertBlockRows(choice.locator('.slot'), quantity);
+        const box = await choice.boundingBox();
+        const pieces = await choice.locator('.choice-pieces').boundingBox();
+        assert.ok(pieces.x + pieces.width <= box.x + box.width);
+        assert.ok(box.x >= 0 && box.x + box.width <= viewport.width);
+        assert.ok(box.y >= 0 && box.y + box.height <= viewport.height);
+      }
+      const boardBounds = await page.locator('#board').boundingBox();
+      assert.ok(boardBounds.x >= 0 && boardBounds.x + boardBounds.width <= viewport.width);
+      await page.locator('#home').click();
+    }
+  });
+}
+
+for (const operation of ['addition', 'subtraction']) {
+  test(`${operation}: block flights cross the row boundary on wrong and correct answers`, async t => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await setMotionTestPreferences(page, operation, 'blocks', 12);
+    await page.goto(url);
+    await page.locator('[data-range="upper"]').click();
+    await page.locator('button[data-total="17"]').click();
+    const board = page.locator('#board');
+    const choices = page.locator('#supply .choice');
+    const wrong = choices.filter({ hasText: /^14$/ });
+    const correct = choices.filter({ hasText: /^13$/ });
+    await wrong.click();
+    await page.locator('#board .trial, #supply .trial').first().waitFor();
+    assert.equal(await page.locator('#overflow .block').count(), operation === 'addition' ? 1 : 0);
+    await correct.click();
+    await page.locator('#next').waitFor();
+    await assertBlockRows(board.locator('.slot'), 17);
+    assert.equal(await board.locator('.slot.block').count(), operation === 'addition' ? 17 : 4);
+    assert.equal(await page.locator('#second').textContent(), '13');
+    await page.locator('#next').click();
+    assert.equal(await page.locator('#second').textContent(), '?');
+  });
+}
+
 test('the home picker keeps the selected range and opens every fixed total', async t => {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true });
   t.after(() => context.close());

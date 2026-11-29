@@ -1,5 +1,3 @@
-export const blocksPerRow = 5;
-
 export type Operation = 'addition' | 'subtraction';
 
 export function equationFor({ total, known }: Pick<ComplementRound, 'total' | 'known'>, operation: Operation) {

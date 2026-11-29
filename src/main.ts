@@ -1,7 +1,7 @@
 import './style.css';
 import { enableSound, playSound } from './audio';
 import { burst, fly, flyNumber, pause } from './effects';
-import { blocksPerRow, classifyInput, createQuestionSource, equationFor, recordAttempt, type ComplementRound, type Operation } from './complement';
+import { classifyInput, createQuestionSource, equationFor, recordAttempt, type ComplementRound, type Operation } from './complement';
 import { initializeOffline } from './offline';
 import { renderOperator } from './operator-symbol';
 import { defaultRandomTotals, drawTotal, maxRandomTotals, selectableTotals } from './random-totals';
@@ -87,7 +87,7 @@ function showOperation() {
   element('preview-first').textContent = String(first);
   renderOperator(element('preview-operator'), symbol);
   element('preview-result').textContent = String(result);
-  tenBlocks.replaceChildren(...Array.from({ length: previewTotal }, (_, index) =>
+  placeBlocks(tenBlocks, Array.from({ length: previewTotal }, (_, index) =>
     makeBlock(index < known ? 'blue' : 'orange')));
   tenBlocks.setAttribute('aria-label', operation === 'subtraction'
     ? `あお ${known}こを のこす、オレンジ ${missing}こを とる`
@@ -103,6 +103,15 @@ function makeBlock(color: 'orange' | 'blue' | 'total-piece') {
   return block;
 }
 
+function placeBlocks(container: HTMLElement, blocks: HTMLElement[], overlay?: HTMLElement) {
+  const columns = Math.min(10, blocks.length);
+  const firstGroup = `repeat(${Math.max(1, Math.min(5, columns))}, var(--tile))`;
+  const secondGroup = columns > 5 ? ` var(--tile-divider) repeat(${columns - 5}, var(--tile))` : '';
+  container.classList.add('block-grid');
+  container.style.setProperty('--tile-columns', firstGroup + secondGroup);
+  container.replaceChildren(...blocks, ...(overlay ? [overlay] : []));
+}
+
 function makeNumberDisplay(quantity: number, color: Parameters<typeof makeBlock>[0]) {
   const number = document.createElement('span');
   number.className = 'choice-number';
@@ -111,7 +120,7 @@ function makeNumberDisplay(quantity: number, color: Parameters<typeof makeBlock>
   pieces.className = 'choice-pieces';
   pieces.setAttribute('aria-hidden', 'true');
   const blocks = Array.from({ length: quantity }, () => makeBlock(color));
-  pieces.append(...blocks);
+  placeBlocks(pieces, blocks);
   return { number, pieces, blocks };
 }
 
@@ -246,7 +255,6 @@ function begin(total: number) {
   second.textContent = '?';
   second.classList.remove('solved');
   element('answer').textContent = String(terms.result);
-  game.style.setProperty('--rows', String(Math.ceil(total / blocksPerRow)));
   board.dataset.total = String(total);
   rainbow.textContent = String(terms.result);
   showAnswerMethod(current, true);
@@ -266,7 +274,7 @@ function showAnswerMethod(current: ComplementRound, focus = false) {
     cell.className = boardCellClass(current, index);
     return cell;
   });
-  board.replaceChildren(...cells, rainbow);
+  placeBlocks(board, cells, rainbow);
   second.textContent = '?';
   if (showBlocks) describeBoard(current);
   if (answerMethod === 'input') {
@@ -331,7 +339,7 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
     const extra = quantity - current.answer;
     feedback.textContent = extra > 0 ? 'ちょっと おおいね' : 'ちょっと たりないね';
     if (blocks.length && operation === 'addition') {
-      overflow.replaceChildren(...Array.from({ length: Math.max(0, extra) }, () => makeBlock('orange')));
+      placeBlocks(overflow, Array.from({ length: Math.max(0, extra) }, () => makeBlock('orange')));
     }
     control.classList.add('shake');
     const timer = window.setTimeout(() => clearTrial?.(), 950);
@@ -359,7 +367,7 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
     board.classList.remove('flash');
     board.classList.add('merged');
     rainbow.hidden = false;
-    board.setAttribute('aria-label', `にじの ${rainbow.textContent} が 1こ`);
+    board.setAttribute('aria-label', `にじの ブロック ${rainbow.textContent}こ`);
   }
   reward.hidden = false;
   phase = 'complete';
