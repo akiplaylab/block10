@@ -4,19 +4,39 @@ export function pause(milliseconds: number) {
   return new Promise<void>(resolve => window.setTimeout(resolve, reduceMotion.matches ? 0 : milliseconds));
 }
 
-export function burst(effects: HTMLElement, target: HTMLElement, count: number) {
+export function burst(effects: HTMLElement, target: HTMLElement, count: number, spread?: 'around') {
   if (reduceMotion.matches) return;
 
   const bounds = target.getBoundingClientRect();
+  const centerX = bounds.left + bounds.width / 2;
+  const centerY = bounds.top + bounds.height / 2;
+  const viewport = document.documentElement;
+  const inset = Math.max(18, Math.min(34, window.innerWidth * .04));
   for (let index = 0; index < count; index += 1) {
     const star = document.createElement('span');
     const angle = index * Math.PI * 2 / count;
     star.className = 'particle';
     star.textContent = index % 2 ? '✦' : '★';
-    star.style.left = `${bounds.left + bounds.width / 2}px`;
-    star.style.top = `${bounds.top + bounds.height / 2}px`;
-    star.style.setProperty('--x', `${Math.cos(angle) * bounds.width * (0.4 + index % 3 * 0.06)}px`);
-    star.style.setProperty('--y', `${Math.sin(angle) * (48 + index % 3 * 17)}px`);
+    const variation = index % 3;
+    let x = Math.cos(angle) * bounds.width * (0.4 + variation * 0.06);
+    let y = Math.sin(angle) * (48 + variation * 17);
+    let startX = centerX;
+    let startY = centerY;
+    if (spread === 'around') {
+      const distance = 22 + variation * 9;
+      x = Math.cos(angle) * (bounds.width / 2 + distance);
+      y = Math.sin(angle) * (bounds.height / 2 + distance);
+      x = Math.max(inset, Math.min(viewport.clientWidth - inset, centerX + x)) - centerX;
+      y = Math.max(inset, Math.min(viewport.clientHeight - inset, centerY + y)) - centerY;
+      startX += x * .72;
+      startY += y * .72;
+      x *= .28;
+      y *= .28;
+    }
+    star.style.left = `${startX}px`;
+    star.style.top = `${startY}px`;
+    star.style.setProperty('--x', `${x}px`);
+    star.style.setProperty('--y', `${y}px`);
     star.style.setProperty('--hue', String([44, 52, 326, 190, 268][index % 5]));
     effects.append(star);
     window.setTimeout(() => star.remove(), 680);
