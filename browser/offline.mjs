@@ -180,7 +180,12 @@ async function answerRound(page, method, retry = false) {
   }
   await page.locator('#result').waitFor();
   assert.equal(await page.locator('#second').textContent(), String(answer));
-  await page.locator('#board.merged').waitFor();
+  if (method === 'blocks') {
+    await page.locator('#board.merged').waitFor();
+  } else {
+    await page.locator('#equation.celebrate').waitFor();
+    assert.ok(await page.locator('#board').isHidden());
+  }
   await page.locator('#effects > *').first().waitFor();
 }
 

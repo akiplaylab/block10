@@ -414,6 +414,7 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0s !important; }
+  .equation.celebrate { animation-name: none; }
 }
 
 @media (max-width: 520px) and (orientation: portrait) {
@@ -1020,7 +1021,7 @@ body:has(#total-editor[open]) .mode-card.editing {
 .complement:has(#next:not([hidden])) :is(.feedback, .turn) { display: none; }
 
 @media (orientation: landscape) and (max-height: 580px) {
-  .complement:has(#next:not([hidden])) {
+  .complement[data-method="blocks"]:has(#next:not([hidden])) {
     grid-template-areas: "equation board" "actions board";
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     grid-template-rows: auto auto;

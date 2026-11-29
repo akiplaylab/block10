@@ -35,6 +35,7 @@ const next = element<HTMLButtonElement>('next');
 const supply = element('supply');
 const score = element('score');
 const reward = element('reward');
+const equation = element('equation');
 const result = element('result');
 const feedback = element('feedback');
 const overflow = element('overflow');
@@ -224,6 +225,7 @@ function begin(total: number) {
   phase = 'choosing';
 
   effects.replaceChildren();
+  equation.classList.remove('celebrate');
   feedback.textContent = '';
   overflow.replaceChildren();
   title.hidden = true;
@@ -249,11 +251,11 @@ function begin(total: number) {
 
 function showAnswerMethod(current: ComplementRound, focus = false) {
   clearTrial?.();
-  game.dataset.method = answerMethod;
-  if (phase === 'complete') return;
 
   const showBlocks = answerMethod === 'blocks';
+  game.dataset.method = answerMethod;
   reward.hidden = !showBlocks;
+  board.hidden = !showBlocks;
   board.classList.remove('flash', 'merged');
   rainbow.hidden = true;
   cells = Array.from({ length: showBlocks ? current.total : 0 }, (_, index) => {
@@ -351,11 +353,11 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
     board.classList.add('flash');
     await pause(155);
     if (round !== current) return;
+    board.classList.remove('flash');
+    board.classList.add('merged');
+    rainbow.hidden = false;
+    board.setAttribute('aria-label', `にじの ${rainbow.textContent} が 1こ`);
   }
-  board.classList.remove('flash');
-  board.classList.add('merged');
-  rainbow.hidden = false;
-  board.setAttribute('aria-label', `にじの ${rainbow.textContent} が 1こ`);
   reward.hidden = false;
   phase = 'complete';
   collected += 1;
@@ -364,8 +366,12 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
   supply.hidden = true;
   result.hidden = false;
   next.hidden = false;
-  applyAnswerMethod();
-  burst(effects, board, 12);
+  if (blocks.length) {
+    burst(effects, board, 12);
+  } else {
+    burst(effects, equation, 12, 'around');
+    equation.classList.add('celebrate');
+  }
   playSound('ten');
   if (!settings.open) next.focus({ preventScroll: true });
 }
@@ -552,7 +558,7 @@ function showAnswerOptions() {
 }
 
 function applyAnswerMethod() {
-  if (round && phase !== 'animating' && game.dataset.method !== answerMethod) {
+  if (round && phase === 'choosing' && game.dataset.method !== answerMethod) {
     showAnswerMethod(round);
   }
 }

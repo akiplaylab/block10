@@ -81,6 +81,8 @@ for (const operation of ['addition', 'subtraction']) {
       await page.waitForFunction(() => document.querySelector('#feedback').textContent.length > 0);
       await correct.tap();
       await page.locator('#next').waitFor();
+      assert.equal(await page.locator('#effects .particle').count(), 0);
+      assert.equal(await page.locator('#equation').evaluate(node => node.getAnimations().length), 0);
       await page.keyboard.press('Enter');
       await page.locator('#next').waitFor({ state: 'hidden' });
       await page.locator('#home').tap();
@@ -114,7 +116,23 @@ for (const [width, height] of [[375, 667], [667, 375], [820, 1180], [1366, 768]]
         assert.deepEqual(flight, method === 'blocks' ? [3, 0] : [0, 1]);
         await page.locator('#next').waitFor();
         assert.equal(await page.locator('#second').textContent(), '3');
-        assert.ok(await page.locator('#board.merged').isVisible());
+        assert.equal(await page.locator('#board').isVisible(), method === 'blocks');
+        assert.equal(await page.locator('#board.merged').isVisible(), method === 'blocks');
+        const celebration = await page.locator('#equation').evaluate(equation => {
+          const particles = [...document.querySelectorAll('#effects .particle')];
+          return {
+            animation: equation.getAnimations().map(animation => animation.animationName),
+            count: particles.length,
+            withinViewport: particles.every(({ style }) => {
+              const x = parseFloat(style.left) + parseFloat(style.getPropertyValue('--x'));
+              const y = parseFloat(style.top) + parseFloat(style.getPropertyValue('--y'));
+              return x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight;
+            }),
+          };
+        });
+        assert.deepEqual(celebration.animation, method === 'blocks' ? [] : ['pop']);
+        assert.equal(celebration.count, 12);
+        if (method !== 'blocks') assert.ok(celebration.withinViewport);
         assert.ok(await page.locator('#result').isVisible());
         const historyKey = operation === 'addition' ? 'block10.makeTen.history' : 'block10.subtraction.makeTen.history';
         const history = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), historyKey);
@@ -122,6 +140,7 @@ for (const [width, height] of [[375, 667], [667, 375], [820, 1180], [1366, 768]]
         assert.deepEqual(history[0].attempts, [{ selected: 3, correct: true }]);
         await page.locator('#next').click();
         assert.equal(await page.locator('#second').textContent(), '?');
+        assert.equal(await page.locator('#equation.celebrate, #effects .particle').count(), 0);
       });
     }
   }
@@ -148,6 +167,8 @@ test('two-digit keyboard input flies once and completes after a settings change'
   await page.locator('#settings-close').click();
   await page.locator('#next').waitFor();
   assert.equal(await page.locator('#second').textContent(), '12');
+  assert.ok(await page.locator('#equation.celebrate').isVisible());
+  assert.ok(!(await page.locator('#board').isVisible()));
   await page.locator('#next').click();
   assert.ok(await page.locator('#game[data-method="blocks"]').isVisible());
 });
