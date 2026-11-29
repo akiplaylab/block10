@@ -97,13 +97,13 @@ function showOperation() {
   }
 }
 
-function makeBlock(color: 'orange' | 'blue') {
+function makeBlock(color: 'orange' | 'blue' | 'total-piece') {
   const block = document.createElement('span');
   block.className = 'block ' + color;
   return block;
 }
 
-function makeNumberDisplay(quantity: number, color: 'orange' | 'blue') {
+function makeNumberDisplay(quantity: number, color: Parameters<typeof makeBlock>[0]) {
   const number = document.createElement('span');
   number.className = 'choice-number';
   number.textContent = String(quantity);
@@ -387,11 +387,16 @@ function startMode(button: HTMLButtonElement, total: number, candidates?: number
   begin(total);
 }
 
+function setTotalColor(element: HTMLElement, total: number) {
+  element.dataset.totalColor = String(total % 10);
+}
+
 const fixedButtons = selectableTotals.map(total => {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.total = String(total);
-  const { number, pieces } = makeNumberDisplay(total, 'blue');
+  const { number, pieces } = makeNumberDisplay(total, 'total-piece');
+  setTotalColor(pieces, total);
   button.append(number, pieces);
   button.addEventListener('click', () => {
     if (game.hidden) startMode(button, total);
@@ -418,6 +423,7 @@ function showRandomMode() {
   element('random-chips').replaceChildren(...candidates.map(total => {
     const chip = document.createElement('span');
     chip.textContent = String(total);
+    setTotalColor(chip, total);
     return chip;
   }));
 }
@@ -450,6 +456,7 @@ function openTotalEditor() {
     button.type = 'button';
     button.className = 'utility';
     button.textContent = String(total);
+    setTotalColor(button, total);
     button.addEventListener('click', () => {
       if (button.getAttribute('aria-disabled') === 'true') return;
       randomTotals = randomTotals.includes(total)

@@ -661,16 +661,67 @@ body:has(#total-editor[open]) .mode-card.editing {
   display: grid;
   place-items: center;
   min-width: 1.55em;
-  padding: .16em .2em;
+  padding: .16em .2em .35em;
   border: 1px solid white;
   border-radius: .36em;
-  background: linear-gradient(#fff4dc, #ffd398);
+  background: #fffaf0;
   color: #873c0b;
-  box-shadow: 0 2px 0 #c67b4966;
+  box-shadow: 0 2px 0 var(--operation-shadow);
   font: 800 .77em / 1.15 system-ui, sans-serif;
 }
-#random-chips span:nth-child(2) { background: linear-gradient(#eaf4ff, #b8d9ff); color: #234c94; box-shadow: 0 2px 0 #558cc366; }
-#random-chips span:nth-child(3) { background: linear-gradient(#faf1ff, #e1d0fb); color: #583891; box-shadow: 0 2px 0 #8463b366; }
+#random-chips span:nth-child(2) { color: #234c94; }
+#random-chips span:nth-child(3) { color: #583891; }
+
+[data-total-color="1"] { --total-color: #f7659b; }
+[data-total-color="2"] { --total-color: #ff963e; }
+[data-total-color="3"] { --total-color: #ffd13e; }
+[data-total-color="4"] { --total-color: #a2d33a; }
+[data-total-color="5"] { --total-color: #48d3a2; }
+[data-total-color="6"] { --total-color: #45c3fa; }
+[data-total-color="7"] { --total-color: #7189ed; }
+[data-total-color="8"] { --total-color: #a275e5; }
+[data-total-color="9"] { --total-color: #da70cd; }
+
+[data-total-color] { --total-swatch: var(--total-color); }
+[data-total-color="0"] { --total-swatch: var(--rainbow); }
+
+:is(#random-chips span, .editor-numbers button)[data-total-color] { position: relative; }
+:is(#random-chips span, .editor-numbers button)[data-total-color]::after {
+  content: "";
+  position: absolute;
+  inset: auto 15% var(--total-swatch-inset, 2px);
+  height: 3px;
+  border-radius: 99px;
+  background: var(--total-swatch);
+  pointer-events: none;
+}
+.editor-numbers button { --total-swatch-inset: 4px; }
+
+.total-piece {
+  --light: var(--total-color);
+  --mid: var(--total-color);
+  --dark: var(--total-color);
+  --edge: #34255445;
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  .total-piece {
+    --light: color-mix(in srgb, var(--total-color), white 52%);
+    --dark: color-mix(in srgb, var(--total-color), #342554 33%);
+    --edge: color-mix(in srgb, var(--total-color), #342554 28%);
+  }
+}
+
+[data-total-color="0"] .total-piece {
+  --edge: #a975e0;
+  background: var(--total-swatch);
+  background-position: 0 0;
+  background-size: 500% 100%;
+}
+[data-total-color="0"] .total-piece:nth-child(5n + 2) { background-position: 25% 0; }
+[data-total-color="0"] .total-piece:nth-child(5n + 3) { background-position: 50% 0; }
+[data-total-color="0"] .total-piece:nth-child(5n + 4) { background-position: 75% 0; }
+[data-total-color="0"] .total-piece:nth-child(5n) { background-position: 100% 0; }
 
 .choice-number {
   font: 900 var(--choice-number-size) / 1 ui-rounded, system-ui, sans-serif;
