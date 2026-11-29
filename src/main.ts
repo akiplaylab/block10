@@ -97,7 +97,7 @@ function showOperation() {
   }
 }
 
-function makeBlock(color: 'orange' | 'blue' | 'total-piece') {
+function makeBlock(color: 'orange' | 'blue') {
   const block = document.createElement('span');
   block.className = 'block ' + color;
   return block;
@@ -395,8 +395,8 @@ const fixedButtons = selectableTotals.map(total => {
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.total = String(total);
-  const { number, pieces } = makeNumberDisplay(total, 'total-piece');
-  setTotalColor(pieces, total);
+  setTotalColor(button, total);
+  const { number, pieces } = makeNumberDisplay(total, 'blue');
   button.append(number, pieces);
   button.addEventListener('click', () => {
     if (game.hidden) startMode(button, total);
