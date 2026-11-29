@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "vite",
     "test": "node --experimental-strip-types --test",
+    "test:gestures": "node --test browser/gestures.mjs",
     "build": "tsc --noEmit && vite build",
     "build:test": "tsc --noEmit && vite build --mode pages-test",
     "preview": "vite preview"
   },
   "devDependencies": {
+    "playwright": "^1.65.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.0"
   }
