@@ -52,16 +52,22 @@
             <span id="preview-first"></span> <span id="preview-operator"></span> <span>?</span> <span data-operator="="></span> <span id="preview-result"></span>
           </div>
           <div id="ten-blocks" role="img"></div>
-          <button id="play-ten" class="primary" type="button" aria-label="10 で あそぶ">あそぶ</button>
         </div>
-        <div class="other-modes">
-          <p id="other-modes-label">ほかの かずで あそぶ</p>
-          <div id="modes" class="modes" role="group" aria-labelledby="other-modes-label">
-            <button id="play-random" class="choice" type="button">
-              <span>ランダム</span>
-              <span id="random-chips" aria-hidden="true"></span>
-            </button>
+        <div class="number-picker">
+          <div id="number-ranges" class="number-ranges" role="group" aria-label="かずの はんい">
+            <button type="button" class="utility" data-range="lower" aria-pressed="true">2 ～ 10</button>
+            <button type="button" class="utility" data-range="upper" aria-pressed="false">11 ～ 20</button>
           </div>
+          <div id="fixed-totals" class="fixed-totals" role="group" aria-label="あそぶ かず"></div>
+        </div>
+        <div id="random-card" class="mode-card">
+          <button id="play-random" class="choice" type="button">
+            <span>ランダム</span>
+            <span id="random-chips" aria-hidden="true"></span>
+          </button>
+          <button id="edit-random" class="utility edit-total" type="button" aria-label="ランダムの かずを かえる">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>
+          </button>
         </div>
       </section>
       <section id="game" class="game-screen complement" aria-label="ブロック 10" hidden>
