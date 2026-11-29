@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+let server;
+let browser;
+let url;
+
+before(async () => {
+  server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
+  await server.listen();
+  [url] = server.resolvedUrls.local;
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL });
+});
+
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+async function defaults(page, selector, allowed) {
+  for (const type of ['contextmenu', 'dragstart']) {
+    const result = await page.locator(selector).first().evaluate((element, type) =>
+      element.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })), type);
+    assert.equal(result, allowed, `${selector}: ${type}`);
+  }
+}
+
+for (const operation of ['addition', 'subtraction']) {
+  for (const method of ['blocks', 'choices', 'input']) {
+    test(`${operation} / ${method}: gestures and answer flow`, async t => {
+      const context = await browser.newContext({
+        viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+      });
+      t.after(() => context.close());
+      const page = await context.newPage();
+      page.setDefaultTimeout(5000);
+      await page.addInitScript(({ operation, method }) => {
+        localStorage.setItem('block10.operation', operation);
+        localStorage.setItem('block10.answerMethod', method);
+        localStorage.setItem('block10.sound', 'false');
+      }, { operation, method });
+      await page.goto(url);
+      await defaults(page, '#title .logo', true);
+      await page.locator('#play-ten').tap();
+      for (const target of ['body', '.equation', '#supply button', '#home']) {
+        await defaults(page, target, false);
+      }
+      if (method === 'blocks') await defaults(page, '#board .block', false);
+      assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).touchAction), 'pan-y');
+      assert.equal(await page.locator('.equation').evaluate(node => getComputedStyle(node).userSelect), 'none');
+
+      await page.locator('#settings-open').tap();
+      await defaults(page, '#settings h2', true);
+      assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).touchAction), 'auto');
+      await page.locator('#settings-close').tap();
+      await defaults(page, '.equation', false);
+
+      const first = Number(await page.locator('#first').textContent());
+      const answer = operation === 'addition' ? 10 - first : first - Number(await page.locator('#answer').textContent());
+      const buttons = page.locator('#supply button');
+      const answerText = new RegExp(`^\\s*${answer}\\s*$`);
+      const correct = buttons.filter({ hasText: answerText });
+      if (method === 'input') {
+        await page.locator('.keypad').focus();
+        await page.keyboard.press(answer === 1 ? '2' : '1');
+      } else {
+        await buttons.filter({ hasNotText: answerText }).first().tap();
+      }
+      await page.waitForFunction(() => document.querySelector('#feedback').textContent.length > 0);
+      await correct.tap();
+      await page.locator('#next').waitFor();
+      await page.keyboard.press('Enter');
+      await page.locator('#next').waitFor({ state: 'hidden' });
+      await page.locator('#home').tap();
+      await page.locator('#play-ten').waitFor();
+      await defaults(page, '#title .logo', true);
+    });
+  }
+}
+
+test('touch zoom works at home and is suppressed during play', async t => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(url);
+  const session = await context.newCDPSession(page);
+  async function pinch() {
+    const points = distance => [-distance, distance].map((offset, id) => ({ x: 186 + offset, y: 300, id }));
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(20) });
+    for (const distance of [35, 50, 65, 80]) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(distance) });
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+
+  await pinch();
+  await page.waitForFunction(() => visualViewport.scale > 1);
+  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+  await page.locator('#play-ten').tap();
+
+  const initialScale = await page.evaluate(() => visualViewport.scale);
+  await pinch();
+  await page.touchscreen.tap(186, 300);
+  await page.touchscreen.tap(186, 300);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(() => visualViewport.scale), initialScale);
+});
+
+test('a short landscape viewport can scroll to the settings and editor controls', async t => {
+  const context = await browser.newContext({ viewport: { width: 568, height: 240 }, hasTouch: true, isMobile: true });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(url);
+  await page.locator('#settings-open').tap();
+  assert.ok(await page.locator('#settings').evaluate(dialog => dialog.scrollHeight > dialog.clientHeight));
+  await page.locator('#reset-open').tap();
+  await defaults(page, '#reset-settings h2', true);
+  await page.keyboard.press('Escape');
+  await page.locator('#settings-close').tap();
+  await page.getByRole('button', { name: 'ランダムの かずを かえる' }).tap();
+  await defaults(page, '#total-editor h2', true);
+  await page.locator('#total-editor form button').tap();
+  await page.locator('#total-editor').waitFor({ state: 'hidden' });
+});
+
+test('a short play viewport can scroll to the full keypad', async t => {
+  const context = await browser.newContext({ viewport: { width: 270, height: 275 }, hasTouch: true, isMobile: true });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => localStorage.setItem('block10.answerMethod', 'input'));
+  await page.goto(url);
+  await page.locator('#play-ten').tap();
+  const session = await context.newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 135, y: 240 }] });
+  for (const y of [220, 190, 150, 110]) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 135, y }] });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(() => document.body.scrollTop > 0);
+  const lastKey = await page.locator('.keypad button').last().boundingBox();
+  assert.ok(lastKey.y + lastKey.height <= 275);
+});

@@ -512,6 +512,14 @@ function openTotalEditor(card: HTMLElement, favoriteIndex?: number) {
   }, { once: true });
 }
 
+for (const type of ['contextmenu', 'dragstart']) {
+  document.body.addEventListener(type, event => {
+    if (document.body.classList.contains('playing') && !document.querySelector('dialog[open]')) {
+      event.preventDefault();
+    }
+  });
+}
+
 home.addEventListener('click', () => {
   round = undefined;
   clearTrial?.();
