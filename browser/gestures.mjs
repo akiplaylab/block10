@@ -37,6 +37,52 @@ async function setMotionTestPreferences(page, operation, method, drawsBeforeKnow
   }, { operation, method, drawsBeforeKnown });
 }
 
+for (const [width, height] of [[375, 667], [667, 375], [820, 1180], [1366, 768]]) {
+  test(`${width}×${height}: home blocks follow the saved operation`, async t => {
+    const context = await browser.newContext({ viewport: { width, height } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.goto(url);
+    const blocks = page.locator('#ten-blocks');
+
+    async function checkHome(operation) {
+      const addition = operation === 'addition';
+      assert.equal(await blocks.locator('.block.blue').count(), 7);
+      assert.equal(await blocks.locator('.block.orange').count(), addition ? 0 : 3);
+      assert.equal(await blocks.locator('.slot:not(.block)').count(), addition ? 3 : 0);
+      assert.equal(await blocks.getAttribute('aria-label'), addition
+        ? 'あお 7こ、あき 3マス'
+        : 'あお 7こを のこす、オレンジ 3こを とる');
+      assert.deepEqual(await page.locator('#preview-first, #preview-result').allTextContents(),
+        addition ? ['7', '10'] : ['10', '7']);
+      const layout = await blocks.evaluate(grid => {
+        const cells = Array.from(grid.children, cell => cell.getBoundingClientRect());
+        return {
+          columns: new Set(cells.map(cell => cell.x)).size,
+          rows: new Set(cells.map(cell => cell.y)).size,
+          squares: cells.every(cell => Math.abs(cell.width - cell.height) < 1),
+          fits: cells.every(cell => cell.left >= 0 && cell.right <= innerWidth),
+        };
+      });
+      assert.deepEqual(layout, { columns: 5, rows: 2, squares: true, fits: true });
+      if (addition) {
+        assert.equal(await blocks.locator('.slot:not(.block)').first().evaluate(cell =>
+          getComputedStyle(cell).borderTopStyle), 'dashed');
+      }
+    }
+
+    await checkHome('addition');
+    for (const operation of ['subtraction', 'addition']) {
+      await page.locator('#settings-open').click();
+      await page.locator(`input[name="operation"][value="${operation}"] + span`).click();
+      await page.locator('#settings-close').click();
+      await checkHome(operation);
+      await page.reload();
+      await checkHome(operation);
+    }
+  });
+}
+
 for (const operation of ['addition', 'subtraction']) {
   for (const method of ['blocks', 'choices', 'input']) {
     test(`${operation} / ${method}: gestures and answer flow`, async t => {
