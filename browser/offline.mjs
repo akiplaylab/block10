@@ -132,7 +132,7 @@ async function reloadOffline(page, url, files, isPreview = false) {
   errors.length = 0;
   const response = await page.goto(url);
   assert.ok(response?.fromServiceWorker());
-  await page.locator('button[data-total="10"]').waitFor();
+  await page.locator('#play-ten').waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   if (isPreview) await page.locator('#offline-test').waitFor({ state: 'visible' });
   for (const [name, bytes] of files) {
@@ -206,7 +206,7 @@ test('a fresh install supports all learning modes on its first offline launch', 
       await chooseSetting(page, 'operation', operation);
       await chooseSetting(page, 'answer-method', method);
       await page.locator('#settings-close').click();
-      for (const mode of ['button[data-total="10"]', '#play-random']) {
+      for (const mode of ['#play-ten', '#play-random']) {
         await page.locator(mode).click();
         assert.equal(await page.locator('body').getAttribute('data-operation'), operation);
         assert.equal(await page.locator('#game').getAttribute('data-method'), method);
@@ -222,13 +222,15 @@ test('a fresh install supports all learning modes on its first offline launch', 
     assert.ok(played.some(note => Math.abs(note - frequency) < 0.01), `missing note ${frequency}`);
   }
 
+  await page.getByRole('button', { name: '5 の カードを かえる' }).click();
   const editorNumber = number => page.locator('#editor-numbers').getByRole('button', { name: String(number), exact: true });
+  await editorNumber(8).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'ランダムの かずを かえる' }).click();
   await editorNumber(11).click();
   await page.keyboard.press('Escape');
-  await page.locator('[data-range="upper"]').click();
-  await page.getByRole('button', { name: '20 から ひく', exact: true }).click();
-  assert.equal(await page.locator('#first').textContent(), '20');
+  await page.getByRole('button', { name: '8 から ひく' }).click();
+  assert.equal(await page.locator('#first').textContent(), '8');
   await page.locator('#home').click();
   await page.locator('#settings-open').click();
   await page.locator('#sound').click();
@@ -245,8 +247,7 @@ test('a fresh install supports all learning modes on its first offline launch', 
   assert.deepEqual(requestErrors.get(page), []);
   await reloadOffline(page, url, production);
   assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), saved);
-  assert.equal(await page.locator('[data-range="lower"]').getAttribute('aria-pressed'), 'true');
-  await page.getByRole('button', { name: '8 から ひく', exact: true }).waitFor();
+  await page.getByRole('button', { name: '8 から ひく' }).waitFor();
   await page.getByRole('button', { name: 'ランダム 5、10、11' }).waitFor();
   await page.locator('#settings-open').click();
   assert.ok(await page.locator('input[name="answer-method"][value="input"]').isChecked());
@@ -277,7 +278,7 @@ test('a disconnected update preserves the old build and activates at the title a
   await page.goto(url);
   await ready(page);
   await page.reload();
-  await page.locator('button[data-total="10"]').click();
+  await page.locator('#play-ten').click();
   await answerRound(page, 'blocks');
   const saved = await page.evaluate(() => ({ ...localStorage }));
   const originalCaches = await page.evaluate(() => caches.keys());
@@ -293,7 +294,7 @@ test('a disconnected update preserves the old build and activates at the title a
   await page.locator('#supply button').first().waitFor();
   await reloadOffline(page, url, production);
   assert.equal(await page.locator('meta[name="test-revision"]').count(), 0);
-  await page.locator('button[data-total="10"]').click();
+  await page.locator('#play-ten').click();
   site.stall = false;
   await setOffline(false);
   await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting));
@@ -311,13 +312,13 @@ test('the production and PR preview have separate offline caches and learning hi
   const { page, origin, setOffline } = await start(t);
   await page.goto(origin + base);
   await ready(page);
-  await page.locator('button[data-total="10"]').click();
+  await page.locator('#play-ten').click();
   await answerRound(page, 'blocks');
   await page.goto(origin + previewBase);
   await ready(page);
   await setOffline(true);
   await reloadOffline(page, origin + previewBase, preview, true);
-  await page.locator('button[data-total="10"]').click();
+  await page.locator('#play-ten').click();
   await answerRound(page, 'blocks');
   const saved = await page.evaluate(() => ({ ...localStorage }));
   assert.equal(JSON.parse(saved['block10.makeTen.history']).length, 1);

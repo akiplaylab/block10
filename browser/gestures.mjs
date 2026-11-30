@@ -37,45 +37,6 @@ async function setMotionTestPreferences(page, operation, method, drawsBeforeKnow
   }, { operation, method, drawsBeforeKnown });
 }
 
-test('the home picker keeps the selected range and opens every fixed total', async t => {
-  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true });
-  t.after(() => context.close());
-  const page = await context.newPage();
-  await page.addInitScript(() => {
-    localStorage.setItem('block10.favoriteTotals', '[5,20]');
-    localStorage.setItem('block10.makeTen.history', '[{"first":7}]');
-    localStorage.setItem('block10.subtraction.make20.history', '[{"first":8}]');
-  });
-  await page.goto(url);
-  const lower = page.locator('[data-range="lower"]');
-  const upper = page.locator('[data-range="upper"]');
-  const visibleTotals = page.locator('#fixed-totals button:visible');
-  assert.equal(await lower.getAttribute('aria-pressed'), 'true');
-  assert.equal(await visibleTotals.count(), 9);
-  for (const operation of ['addition', 'subtraction']) {
-    await page.locator('#settings-open').tap();
-    await page.locator(`input[name="operation"][value="${operation}"] + span`).tap();
-    await page.locator('#settings-close').tap();
-    await lower.tap();
-    for (let total = 2; total <= 20; total += 1) {
-      if (total === 11) {
-        await upper.tap();
-        assert.equal(await visibleTotals.count(), 10);
-      }
-      const button = visibleTotals.filter({ hasText: new RegExp(`^${total}$`) });
-      await button.tap();
-      const term = operation === 'addition' ? '#answer' : '#first';
-      assert.equal(await page.locator(term).textContent(), String(total));
-      await page.locator('#home').tap();
-      assert.equal(await button.evaluate(element => document.activeElement === element), true);
-    }
-  }
-  const saved = await page.evaluate(() => ({ ...localStorage }));
-  assert.equal(saved['block10.favoriteTotals'], '[5,20]');
-  assert.equal(saved['block10.makeTen.history'], '[{"first":7}]');
-  assert.equal(saved['block10.subtraction.make20.history'], '[{"first":8}]');
-});
-
 for (const operation of ['addition', 'subtraction']) {
   for (const method of ['blocks', 'choices', 'input']) {
     test(`${operation} / ${method}: gestures and answer flow`, async t => {
@@ -92,7 +53,7 @@ for (const operation of ['addition', 'subtraction']) {
       }, { operation, method });
       await page.goto(url);
       await defaults(page, '#title .logo', true);
-      await page.locator('button[data-total="10"]').tap();
+      await page.locator('#play-ten').tap();
       for (const target of ['body', '.equation', '#supply button', '#home']) {
         await defaults(page, target, false);
       }
@@ -125,7 +86,7 @@ for (const operation of ['addition', 'subtraction']) {
       await page.keyboard.press('Enter');
       await page.locator('#next').waitFor({ state: 'hidden' });
       await page.locator('#home').tap();
-      await page.locator('button[data-total="10"]').waitFor();
+      await page.locator('#play-ten').waitFor();
       await defaults(page, '#title .logo', true);
     });
   }
@@ -143,7 +104,7 @@ for (const [width, height] of [[375, 667], [667, 375], [820, 1180], [1366, 768]]
         page.setDefaultTimeout(5000);
         await setMotionTestPreferences(page, operation, method, 2);
         await page.goto(url);
-        await page.locator('button[data-total="10"]').click();
+        await page.locator('#play-ten').click();
         assert.equal(await page.locator(operation === 'addition' ? '#first' : '#answer').textContent(), '7');
         const correct = page.locator('#supply button').filter({ hasText: /^\s*3\s*$/ });
         const flight = await correct.evaluate(button => {
@@ -192,7 +153,6 @@ test('two-digit keyboard input flies once and completes after a settings change'
   page.setDefaultTimeout(5000);
   await setMotionTestPreferences(page, 'addition', 'input', 11);
   await page.goto(url);
-  await page.locator('[data-range="upper"]').click();
   await page.getByRole('button', { name: '20 を つくる', exact: true }).click();
   await page.keyboard.press('1');
   assert.equal(await page.locator('#second').textContent(), '1');
@@ -220,13 +180,13 @@ test('going home during a block flight discards the unfinished round', async t =
   page.setDefaultTimeout(5000);
   await setMotionTestPreferences(page, 'addition', 'blocks', 2);
   await page.goto(url);
-  await page.locator('button[data-total="10"]').click();
+  await page.locator('#play-ten').click();
   const correct = page.locator('#supply button').filter({ hasText: /^\s*3\s*$/ });
   await correct.evaluate(button => {
     button.click();
     document.querySelector('#home').click();
   });
-  await page.locator('button[data-total="10"]').click();
+  await page.locator('#play-ten').click();
   assert.equal(await page.locator('#effects .flyer').count(), 0);
   assert.equal(await page.locator('#second').textContent(), '?');
   assert.equal(await page.evaluate(() => localStorage.getItem('block10.makeTen.history')), null);
@@ -254,7 +214,7 @@ test('touch zoom works at home and is suppressed during play', async t => {
   await pinch();
   await page.waitForFunction(() => visualViewport.scale > 1);
   await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
-  await page.locator('button[data-total="10"]').tap();
+  await page.locator('#play-ten').tap();
 
   const initialScale = await page.evaluate(() => visualViewport.scale);
   await pinch();
@@ -289,7 +249,7 @@ test('a short play viewport can scroll to the full keypad', async t => {
   page.setDefaultTimeout(5000);
   await page.addInitScript(() => localStorage.setItem('block10.answerMethod', 'input'));
   await page.goto(url);
-  await page.locator('button[data-total="10"]').tap();
+  await page.locator('#play-ten').tap();
   const session = await context.newCDPSession(page);
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 135, y: 240 }] });
   for (const y of [220, 190, 150, 110]) {

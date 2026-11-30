@@ -1,5 +1,5 @@
 import type { ComplementRound, Operation } from './complement';
-import { defaultRandomTotals, parseRandomTotals } from './random-totals';
+import { defaultFavoriteTotals, defaultRandomTotals, mainTotal, parseRandomTotals, parseTotalSelection } from './random-totals';
 
 const preview = /\/test\/(pr-\d+)\/$/.exec(import.meta.env.BASE_URL)?.[1];
 const storagePrefix = import.meta.env.MODE === 'pages-test'
@@ -7,6 +7,7 @@ const storagePrefix = import.meta.env.MODE === 'pages-test'
   : 'block10';
 const soundKey = `${storagePrefix}.sound`;
 const answerMethodKey = `${storagePrefix}.answerMethod`;
+const favoriteTotalsKey = `${storagePrefix}.favoriteTotals`;
 const randomTotalsKey = `${storagePrefix}.randomTotals`;
 const operationKey = `${storagePrefix}.operation`;
 
@@ -54,19 +55,34 @@ export function saveAnswerMethod(method: AnswerMethod) {
   }
 }
 
+export function readFavoriteTotals() {
+  return readTotals(favoriteTotalsKey, defaultFavoriteTotals, value => parseTotalSelection(value, defaultFavoriteTotals.length, mainTotal));
+}
+
 export function readRandomTotals() {
+  return readTotals(randomTotalsKey, defaultRandomTotals, parseRandomTotals);
+}
+
+function readTotals(key: string, defaults: readonly number[], parse: (value: unknown) => number[] | undefined) {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(randomTotalsKey) ?? 'null');
-    return parseRandomTotals(saved) ?? [...defaultRandomTotals];
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return parse(saved) ?? [...defaults];
   } catch {
-    return [...defaultRandomTotals];
+    return [...defaults];
   }
 }
 
+export function saveFavoriteTotals(totals: readonly number[]) {
+  saveTotals(favoriteTotalsKey, totals);
+}
+
 export function saveRandomTotals(totals: readonly number[]) {
-  if (!parseRandomTotals(totals)) return;
+  if (parseRandomTotals(totals)) saveTotals(randomTotalsKey, totals);
+}
+
+function saveTotals(key: string, totals: readonly number[]) {
   try {
-    localStorage.setItem(randomTotalsKey, JSON.stringify(totals));
+    localStorage.setItem(key, JSON.stringify(totals));
   } catch {
     return;
   }
