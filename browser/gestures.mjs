@@ -122,14 +122,14 @@ for (const [width, height] of [[375, 667], [667, 375], [820, 1180], [1366, 768]]
 
     async function checkHome(operation) {
       const addition = operation === 'addition';
-      assert.equal(await blocks.locator('.block.blue').count(), 7);
-      assert.equal(await blocks.locator('.block.orange').count(), addition ? 0 : 3);
-      assert.equal(await blocks.locator('.slot:not(.block)').count(), addition ? 3 : 0);
+      assert.equal(await blocks.locator('.block.blue').count(), 8);
+      assert.equal(await blocks.locator('.block.orange').count(), addition ? 0 : 2);
+      assert.equal(await blocks.locator('.slot:not(.block)').count(), addition ? 2 : 0);
       assert.equal(await blocks.getAttribute('aria-label'), addition
-        ? 'あお 7こ、あき 3マス'
-        : 'あお 7こを のこす、オレンジ 3こを とる');
+        ? 'あお 8こ、あき 2マス'
+        : 'あお 8こを のこす、オレンジ 2こを とる');
       assert.deepEqual(await page.locator('#preview-first, #preview-result').allTextContents(),
-        addition ? ['7', '10'] : ['10', '7']);
+        addition ? ['8', '10'] : ['10', '8']);
       const layout = await blocks.evaluate(grid => {
         const cells = Array.from(grid.children, cell => cell.getBoundingClientRect());
         return {
