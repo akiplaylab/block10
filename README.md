@@ -2,7 +2,7 @@
 
 ブロック 10 は、足し算を通して数の組み合わせを楽しく学び、計算力の土台をつくるゲームです。
 
-[![ブロック 10 であそぶ。虹の下に「7 + ? = 10」の式と青いブロック7個・空の点線スロット3個](public/ogp.png)](https://akiplaylab.github.io/block10/)
+[![ブロック 10 であそぶ。虹の下に「8 + ? = 10」の式と青いブロック8個・空の点線スロット2個](public/ogp.png)](https://akiplaylab.github.io/block10/)
 
 **[ブロック 10 であそぶ](https://akiplaylab.github.io/block10/)**
 

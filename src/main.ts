@@ -69,7 +69,7 @@ function showScore() {
 function showOperation() {
   operations.forEach(option => { option.checked = option.value === operation; });
   document.body.dataset.operation = operation;
-  const known = 7;
+  const known = 8;
   const missing = mainTotal - known;
   const { first, symbol, result } = equationFor({ total: mainTotal, known }, operation);
   settings.querySelectorAll('[data-preview-first]').forEach(term => { term.textContent = String(first); });
