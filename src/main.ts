@@ -4,8 +4,8 @@ import { burst, fly, flyNumber, pause } from './effects';
 import { blocksPerRow, classifyInput, createQuestionSource, equationFor, recordAttempt, type ComplementRound, type Operation } from './complement';
 import { initializeOffline } from './offline';
 import { renderOperator } from './operator-symbol';
-import { defaultRandomTotals, drawTotal, maxRandomTotals, selectableTotals } from './random-totals';
-import { defaultAnswerMethod, defaultOperation, defaultSound, isAnswerMethod, readAnswerMethod, readOperation, readRandomTotals, readSound, saveAnswerMethod, saveComplementCompletion, saveOperation, saveRandomTotals, saveSound, type AnswerMethod } from './storage';
+import { defaultFavoriteTotals, defaultRandomTotals, drawTotal, mainTotal, maxRandomTotals, selectableTotals } from './random-totals';
+import { defaultAnswerMethod, defaultOperation, defaultSound, isAnswerMethod, readAnswerMethod, readFavoriteTotals, readOperation, readRandomTotals, readSound, saveAnswerMethod, saveComplementCompletion, saveFavoriteTotals, saveOperation, saveRandomTotals, saveSound, type AnswerMethod } from './storage';
 
 function element<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -14,12 +14,9 @@ function element<T extends HTMLElement = HTMLElement>(id: string) {
 const title = element('title');
 const applyOfflineUpdate = initializeOffline(title);
 const game = element('game');
-const fixedTotals = element('fixed-totals');
-const rangeButtons = element('number-ranges').querySelectorAll<HTMLButtonElement>('button');
-const previewTotal = 10;
+const modes = element('modes');
 const tenBlocks = element('ten-blocks');
-const randomCard = element('random-card');
-const editRandom = element<HTMLButtonElement>('edit-random');
+const playTen = element<HTMLButtonElement>('play-ten');
 const playRandom = element<HTMLButtonElement>('play-random');
 const home = element<HTMLButtonElement>('home');
 const settingsOpen = element<HTMLButtonElement>('settings-open');
@@ -59,6 +56,7 @@ let collected = 0;
 let operation = readOperation();
 let soundEnabled = readSound();
 let answerMethod = readAnswerMethod();
+let favoriteTotals = readFavoriteTotals();
 let randomTotals = readRandomTotals();
 let clearTrial: (() => void) | undefined;
 
@@ -75,8 +73,8 @@ function showOperation() {
   operations.forEach(option => { option.checked = option.value === operation; });
   document.body.dataset.operation = operation;
   const known = 7;
-  const missing = previewTotal - known;
-  const { first, symbol, result } = equationFor({ total: previewTotal, known }, operation);
+  const missing = mainTotal - known;
+  const { first, symbol, result } = equationFor({ total: mainTotal, known }, operation);
   settings.querySelectorAll('[data-preview-first]').forEach(term => { term.textContent = String(first); });
   settings.querySelectorAll('[data-preview-operator]').forEach(term => { term.textContent = symbol; });
   settings.querySelectorAll('[data-preview-result]').forEach(term => { term.textContent = String(result); });
@@ -87,23 +85,22 @@ function showOperation() {
   element('preview-first').textContent = String(first);
   renderOperator(element('preview-operator'), symbol);
   element('preview-result').textContent = String(result);
-  tenBlocks.replaceChildren(...Array.from({ length: previewTotal }, (_, index) =>
+  tenBlocks.replaceChildren(...Array.from({ length: mainTotal }, (_, index) =>
     makeBlock(index < known ? 'blue' : 'orange')));
   tenBlocks.setAttribute('aria-label', operation === 'subtraction'
     ? `あお ${known}こを のこす、オレンジ ${missing}こを とる`
     : `あお ${known}こに オレンジ ${missing}こを たす`);
-  for (const { button, total } of fixedButtons) {
-    button.setAttribute('aria-label', operation === 'subtraction' ? total + ' から ひく' : total + ' を つくる');
-  }
+  playTen.setAttribute('aria-label', operation === 'subtraction' ? `${mainTotal} から ひく` : `${mainTotal} を つくる`);
+  showFavorites();
 }
 
-function makeBlock(color: 'orange' | 'blue' | 'total-piece') {
+function makeBlock(color: 'orange' | 'blue') {
   const block = document.createElement('span');
   block.className = 'block ' + color;
   return block;
 }
 
-function makeNumberDisplay(quantity: number, color: Parameters<typeof makeBlock>[0]) {
+function makeNumberDisplay(quantity: number, color: 'orange' | 'blue') {
   const number = document.createElement('span');
   number.className = 'choice-number';
   number.textContent = String(quantity);
@@ -387,35 +384,46 @@ function startMode(button: HTMLButtonElement, total: number, candidates?: number
   begin(total);
 }
 
-function setTotalColor(element: HTMLElement, total: number) {
-  element.dataset.totalColor = String(total % 10);
+playTen.addEventListener('click', () => {
+  if (game.hidden) startMode(playTen, mainTotal);
+});
+
+function makeModeCard(play: HTMLButtonElement, favoriteIndex?: number) {
+  const card = document.createElement('div');
+  card.className = 'mode-card';
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'utility edit-total';
+  edit.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>';
+  edit.addEventListener('click', () => openTotalEditor(card, favoriteIndex));
+  card.append(play, edit);
+  return card;
 }
 
-const fixedButtons = selectableTotals.map(total => {
+const randomCard = makeModeCard(playRandom);
+randomCard.lastElementChild!.setAttribute('aria-label', 'ランダムの かずを かえる');
+modes.append(randomCard);
+
+const favoriteButtons = favoriteTotals.map((_, index) => {
   const button = document.createElement('button');
   button.type = 'button';
-  button.dataset.total = String(total);
-  const { number, pieces } = makeNumberDisplay(total, 'total-piece');
-  setTotalColor(pieces, total);
-  button.append(number, pieces);
+  button.className = 'choice';
   button.addEventListener('click', () => {
-    if (game.hidden) startMode(button, total);
+    if (game.hidden) startMode(button, favoriteTotals[index]);
   });
-  return { total, button };
+  modes.insertBefore(makeModeCard(button, index), randomCard);
+  return button;
 });
-fixedTotals.append(...fixedButtons.map(({ button }) => button));
 
-function showRange(selected: HTMLButtonElement) {
-  const upper = selected.dataset.range === 'upper';
-  rangeButtons.forEach(button => button.setAttribute('aria-pressed', String(button === selected)));
-  for (const { total, button } of fixedButtons) {
-    button.hidden = upper !== (total > 10);
-  }
+function showFavorites() {
+  favoriteButtons.forEach((button, index) => {
+    const total = favoriteTotals[index];
+    const { number, pieces } = makeNumberDisplay(total, 'blue');
+    button.replaceChildren(number, pieces);
+    button.nextElementSibling!.setAttribute('aria-label', total + ' の カードを かえる');
+    button.setAttribute('aria-label', operation === 'subtraction' ? total + ' から ひく' : total + ' を つくる');
+  });
 }
-
-rangeButtons.forEach(button => button.addEventListener('click', () => showRange(button)));
-showRange(rangeButtons[0]);
-editRandom.addEventListener('click', openTotalEditor);
 
 function showRandomMode() {
   const candidates = [...randomTotals].sort((a, b) => a - b);
@@ -423,7 +431,6 @@ function showRandomMode() {
   element('random-chips').replaceChildren(...candidates.map(total => {
     const chip = document.createElement('span');
     chip.textContent = String(total);
-    setTotalColor(chip, total);
     return chip;
   }));
 }
@@ -450,20 +457,28 @@ function positionTotalEditor(card: HTMLElement) {
   editor.style.setProperty('--editor-height', Math.max(0, Math.max(above, below) - edge) + 'px');
 }
 
-function openTotalEditor() {
+function openTotalEditor(card: HTMLElement, favoriteIndex?: number) {
+  const random = favoriteIndex === undefined;
+  editorCount.hidden = !random;
+  editorEmptyNote.hidden = !random;
   const buttons = selectableTotals.map(total => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'utility';
     button.textContent = String(total);
-    setTotalColor(button, total);
     button.addEventListener('click', () => {
       if (button.getAttribute('aria-disabled') === 'true') return;
-      randomTotals = randomTotals.includes(total)
-        ? randomTotals.filter(candidate => candidate !== total)
-        : [...randomTotals, total].sort((a, b) => a - b);
-      saveRandomTotals(randomTotals);
-      showRandomMode();
+      if (random) {
+        randomTotals = randomTotals.includes(total)
+          ? randomTotals.filter(candidate => candidate !== total)
+          : [...randomTotals, total].sort((a, b) => a - b);
+        saveRandomTotals(randomTotals);
+        showRandomMode();
+      } else {
+        favoriteTotals[favoriteIndex] = total;
+        saveFavoriteTotals(favoriteTotals);
+        showFavorites();
+      }
       refresh();
     });
     return button;
@@ -472,29 +487,33 @@ function openTotalEditor() {
   function refresh() {
     buttons.forEach((button, index) => {
       const total = selectableTotals[index];
-      const pressed = randomTotals.includes(total);
-      const unavailable = !pressed && randomTotals.length === maxRandomTotals;
+      const pressed = random ? randomTotals.includes(total) : total === favoriteTotals[favoriteIndex];
+      const unavailable = random
+        ? !pressed && randomTotals.length === maxRandomTotals
+        : total === mainTotal || (!pressed && favoriteTotals.includes(total));
       button.setAttribute('aria-pressed', String(pressed));
       button.setAttribute('aria-disabled', String(unavailable));
     });
-    editorCount.textContent = `${randomTotals.length} / ${maxRandomTotals} つ せんたくちゅう`;
-    editorEmptyNote.classList.toggle('invisible', randomTotals.length > 0);
+    if (random) {
+      editorCount.textContent = `${randomTotals.length} / ${maxRandomTotals} つ せんたくちゅう`;
+      editorEmptyNote.classList.toggle('invisible', randomTotals.length > 0);
+    }
   }
 
   editorNumbers.replaceChildren(...buttons);
   refresh();
-  randomCard.classList.add('editing');
+  card.classList.add('editing');
   editor.showModal();
-  const reposition = () => positionTotalEditor(randomCard);
+  const reposition = () => positionTotalEditor(card);
   reposition();
   window.addEventListener('resize', reposition);
   editor.addEventListener('close', () => {
-    if (!randomTotals.length) {
+    if (random && !randomTotals.length) {
       randomTotals = [...defaultRandomTotals];
       saveRandomTotals(randomTotals);
       showRandomMode();
     }
-    randomCard.classList.remove('editing');
+    card.classList.remove('editing');
     window.removeEventListener('resize', reposition);
   }, { once: true });
 }
@@ -566,7 +585,9 @@ element('reset-confirm').addEventListener('click', () => {
   setAnswerMethod(defaultAnswerMethod);
   showAnswerOptions();
   setSound(defaultSound);
+  favoriteTotals = [...defaultFavoriteTotals];
   randomTotals = [...defaultRandomTotals];
+  saveFavoriteTotals(favoriteTotals);
   saveRandomTotals(randomTotals);
   setOperation(defaultOperation);
   showRandomMode();

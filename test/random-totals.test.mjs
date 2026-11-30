@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createQuestionSource, equationFor, recordAttempt } from '../src/complement.ts';
-import { defaultRandomTotals, drawTotal, parseRandomTotals, selectableTotals } from '../src/random-totals.ts';
+import { defaultFavoriteTotals, defaultRandomTotals, drawTotal, mainTotal, parseRandomTotals, parseTotalSelection, selectableTotals } from '../src/random-totals.ts';
 
 test('ランダム出題は各候補に同じ幅の乱数区間を割り当てる', () => {
   const candidates = defaultRandomTotals;
@@ -15,6 +15,15 @@ test('ランダム出題は各候補に同じ幅の乱数区間を割り当て�
   assert.deepEqual([...counts], candidates.map(total => [total, drawsPerCandidate]));
   assert.equal(drawTotal([], () => 0), undefined);
   assert.equal(drawTotal([9], () => 0.99), 9);
+});
+
+test('保存値の個数、範囲、重複を検証する', () => {
+  assert.deepEqual(parseTotalSelection(defaultFavoriteTotals, 2, mainTotal), [5, 20]);
+  assert.deepEqual(parseTotalSelection([2, 10, 20], 3), [2, 10, 20]);
+  for (const value of [[1, 20], [2, 21], [2, 2], [2.5, 20], ['2', 20], [2], [2, 10, 20]]) {
+    assert.equal(parseTotalSelection(value, 2, mainTotal), undefined);
+  }
+  assert.equal(parseTotalSelection([2, 10], 2, mainTotal), undefined);
 });
 
 test('旧範囲設定は限定ランダムの保存値として扱わない', () => {
@@ -32,7 +41,7 @@ test('ランダム出題の保存値は重複のない 1〜3 種類を受け入�
   assert.deepEqual(parseRandomTotals([2, 20]), [2, 20]);
   assert.deepEqual(parseRandomTotals([5, 15, 20]), [5, 15, 20]);
   assert.deepEqual(parseRandomTotals(defaultRandomTotals), [5, 10]);
-  for (const value of [[], [2, 5, 10, 20], [5, 5], [2, 5, 5], [1, 20], [2, 21], [2.5, 20], ['2', 20]]) {
+  for (const value of [[], [2, 5, 10, 20], [5, 5], [2, 5, 5], [1, 20], [2, 21]]) {
     assert.equal(parseRandomTotals(value), undefined);
   }
 });
