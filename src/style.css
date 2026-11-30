@@ -566,8 +566,6 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
   box-shadow: 0 3px 0 var(--operation-shadow);
 }
 
-#ten-blocks .block { aspect-ratio: 1; }
-
 #play-ten {
   min-width: min(57vw, 290px);
   font-size: clamp(23px, 5vh, 42px);
@@ -705,7 +703,8 @@ body:has(#total-editor[open]) .mode-card.editing {
   box-shadow: inset 0 2px 4px #587bae40, inset 0 0 0 1.5px #9ab4d780;
 }
 
-.complement .slot:not(.block) {
+.complement .slot:not(.block),
+#ten-blocks .slot:not(.block) {
   border: 1.5px dashed #6b8bb6;
   box-shadow: none;
 }

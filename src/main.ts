@@ -85,11 +85,14 @@ function showOperation() {
   element('preview-first').textContent = String(first);
   renderOperator(element('preview-operator'), symbol);
   element('preview-result').textContent = String(result);
-  tenBlocks.replaceChildren(...Array.from({ length: mainTotal }, (_, index) =>
-    makeBlock(index < known ? 'blue' : 'orange')));
+  tenBlocks.replaceChildren(...Array.from({ length: mainTotal }, (_, index) => {
+    const cell = document.createElement('span');
+    cell.className = boardCellClass(known, index);
+    return cell;
+  }));
   tenBlocks.setAttribute('aria-label', operation === 'subtraction'
     ? `あお ${known}こを のこす、オレンジ ${missing}こを とる`
-    : `あお ${known}こに オレンジ ${missing}こを たす`);
+    : `あお ${known}こ、あき ${missing}マス`);
   playTen.setAttribute('aria-label', operation === 'subtraction' ? `${mainTotal} から ひく` : `${mainTotal} を つくる`);
   showFavorites();
 }
@@ -208,8 +211,8 @@ function describeBoard(current: ComplementRound) {
     : `あお ${current.known}こ、あき ${current.answer}マス`);
 }
 
-function boardCellClass(current: ComplementRound, index: number) {
-  if (index < current.known) return 'slot block blue';
+function boardCellClass(known: number, index: number) {
+  if (index < known) return 'slot block blue';
   return operation === 'subtraction' ? 'slot block orange' : 'slot';
 }
 
@@ -260,7 +263,7 @@ function showAnswerMethod(current: ComplementRound, focus = false) {
   rainbow.hidden = true;
   cells = Array.from({ length: showBlocks ? current.total : 0 }, (_, index) => {
     const cell = document.createElement('span');
-    cell.className = boardCellClass(current, index);
+    cell.className = boardCellClass(current.known, index);
     return cell;
   });
   board.replaceChildren(...cells, rainbow);
