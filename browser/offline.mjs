@@ -196,9 +196,29 @@ test('a fresh install supports all learning modes on its first offline launch', 
   const url = origin + base;
   await page.goto(url);
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), []);
+  const legacy = {
+    'block10.favoriteTotals': '[5,20]',
+    'block10.randomTotals': '[5,10]',
+    'block10.random.history': '[{"total":5,"first":2}]',
+  };
+  await page.evaluate(entries => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+  }, legacy);
   await ready(page);
   await setOffline(true);
   await reloadOffline(page, url, production);
+
+  const openPicker = () => page.locator('#select-total').click();
+  const number = total => page.locator('#total-numbers').getByRole('button', { name: String(total), exact: true });
+  const startSelected = () => page.locator('#play-selected').click();
+  const assertTotal = async (operation, total) => {
+    const term = operation === 'addition' ? '#answer' : '#first';
+    assert.equal(await page.locator(term).textContent(), String(total));
+  };
+
+  await openPicker();
+  assert.equal(await number(10).getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
 
   for (const operation of ['addition', 'subtraction']) {
     for (const method of ['blocks', 'choices', 'input']) {
@@ -206,13 +226,22 @@ test('a fresh install supports all learning modes on its first offline launch', 
       await chooseSetting(page, 'operation', operation);
       await chooseSetting(page, 'answer-method', method);
       await page.locator('#settings-close').click();
-      for (const mode of ['#play-ten', '#play-random']) {
-        await page.locator(mode).click();
+      for (const total of [10, 7]) {
+        if (total === 10) {
+          await page.locator('#play-ten').click();
+        } else {
+          await openPicker();
+          await number(total).click();
+          assert.ok(await page.locator('#game').isHidden());
+          await startSelected();
+        }
+        await assertTotal(operation, total);
         assert.equal(await page.locator('body').getAttribute('data-operation'), operation);
         assert.equal(await page.locator('#game').getAttribute('data-method'), method);
         await answerRound(page, method, true);
         await page.locator('#next').click();
         await page.locator('#second').filter({ hasText: '?' }).waitFor();
+        await assertTotal(operation, total);
         await page.locator('#home').click();
       }
     }
@@ -222,22 +251,29 @@ test('a fresh install supports all learning modes on its first offline launch', 
     assert.ok(played.some(note => Math.abs(note - frequency) < 0.01), `missing note ${frequency}`);
   }
 
-  await page.getByRole('button', { name: '5 の カードを かえる' }).click();
-  const editorNumber = number => page.locator('#editor-numbers').getByRole('button', { name: String(number), exact: true });
-  await editorNumber(8).click();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'ランダムの かずを かえる' }).click();
-  await editorNumber(11).click();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '8 から ひく' }).click();
-  assert.equal(await page.locator('#first').textContent(), '8');
+  await openPicker();
+  assert.equal(await number(7).getAttribute('aria-pressed'), 'true');
+  await number(8).click();
+  await page.locator('#total-picker').getByRole('button', { name: 'とじる' }).click();
+  await openPicker();
+  assert.equal(await number(7).getAttribute('aria-pressed'), 'true');
+  await reloadOffline(page, url, production);
+  await openPicker();
+  assert.equal(await number(7).getAttribute('aria-pressed'), 'true');
+  await number(8).click();
+  await startSelected();
+  await assertTotal('subtraction', 8);
+  await page.locator('#home').click();
+  await page.locator('#play-ten').click();
+  await assertTotal('subtraction', 10);
   await page.locator('#home').click();
   await page.locator('#settings-open').click();
   await page.locator('#sound').click();
   await page.locator('#settings-close').click();
 
   const saved = await page.evaluate(() => ({ ...localStorage }));
-  const history = Object.entries(saved).filter(([key]) => key.endsWith('.history'));
+  for (const [key, value] of Object.entries(legacy)) assert.equal(saved[key], value);
+  const history = Object.entries(saved).filter(([key]) => key.endsWith('.history') && !Object.hasOwn(legacy, key));
   assert.equal(history.length, 4);
   for (const [, value] of history) {
     const rounds = JSON.parse(value);
@@ -247,8 +283,9 @@ test('a fresh install supports all learning modes on its first offline launch', 
   assert.deepEqual(requestErrors.get(page), []);
   await reloadOffline(page, url, production);
   assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), saved);
-  await page.getByRole('button', { name: '8 から ひく' }).waitFor();
-  await page.getByRole('button', { name: 'ランダム 5、10、11' }).waitFor();
+  await openPicker();
+  assert.equal(await number(8).getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
   await page.locator('#settings-open').click();
   assert.ok(await page.locator('input[name="answer-method"][value="input"]').isChecked());
   assert.ok(await page.locator('input[name="operation"][value="subtraction"]').isChecked());

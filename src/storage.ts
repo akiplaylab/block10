@@ -1,5 +1,5 @@
 import type { ComplementRound, Operation } from './complement';
-import { defaultFavoriteTotals, defaultRandomTotals, mainTotal, parseRandomTotals, parseTotalSelection } from './random-totals';
+import { mainTotal, selectableTotals } from './totals';
 
 const preview = /\/test\/(pr-\d+)\/$/.exec(import.meta.env.BASE_URL)?.[1];
 const storagePrefix = import.meta.env.MODE === 'pages-test'
@@ -7,8 +7,7 @@ const storagePrefix = import.meta.env.MODE === 'pages-test'
   : 'block10';
 const soundKey = `${storagePrefix}.sound`;
 const answerMethodKey = `${storagePrefix}.answerMethod`;
-const favoriteTotalsKey = `${storagePrefix}.favoriteTotals`;
-const randomTotalsKey = `${storagePrefix}.randomTotals`;
+const lastSelectedTotalKey = `${storagePrefix}.lastSelectedTotal`;
 const operationKey = `${storagePrefix}.operation`;
 
 export const defaultOperation: Operation = 'addition';
@@ -55,34 +54,18 @@ export function saveAnswerMethod(method: AnswerMethod) {
   }
 }
 
-export function readFavoriteTotals() {
-  return readTotals(favoriteTotalsKey, defaultFavoriteTotals, value => parseTotalSelection(value, defaultFavoriteTotals.length, mainTotal));
-}
-
-export function readRandomTotals() {
-  return readTotals(randomTotalsKey, defaultRandomTotals, parseRandomTotals);
-}
-
-function readTotals(key: string, defaults: readonly number[], parse: (value: unknown) => number[] | undefined) {
+export function readLastSelectedTotal() {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return parse(saved) ?? [...defaults];
+    const total = Number(localStorage.getItem(lastSelectedTotalKey));
+    return selectableTotals.includes(total) ? total : mainTotal;
   } catch {
-    return [...defaults];
+    return mainTotal;
   }
 }
 
-export function saveFavoriteTotals(totals: readonly number[]) {
-  saveTotals(favoriteTotalsKey, totals);
-}
-
-export function saveRandomTotals(totals: readonly number[]) {
-  if (parseRandomTotals(totals)) saveTotals(randomTotalsKey, totals);
-}
-
-function saveTotals(key: string, totals: readonly number[]) {
+export function saveLastSelectedTotal(total: number) {
   try {
-    localStorage.setItem(key, JSON.stringify(totals));
+    localStorage.setItem(lastSelectedTotalKey, String(total));
   } catch {
     return;
   }
@@ -105,8 +88,8 @@ export function saveSound(enabled: boolean) {
   }
 }
 
-export function saveComplementCompletion(round: ComplementRound, operation: Operation, randomMode: boolean) {
-  const mode = randomMode ? 'random' : round.total === 10 ? 'makeTen' : 'make' + round.total;
+export function saveComplementCompletion(round: ComplementRound, operation: Operation) {
+  const mode = round.total === mainTotal ? 'makeTen' : 'make' + round.total;
   const key = operation === 'subtraction'
     ? `${storagePrefix}.subtraction.${mode}.history`
     : `${storagePrefix}.${mode}.history`;
@@ -114,7 +97,6 @@ export function saveComplementCompletion(round: ComplementRound, operation: Oper
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
     const history = Array.isArray(saved) ? saved : [];
     history.push({
-      ...(randomMode ? { total: round.total } : {}),
       operation,
       first: round.known,
       choices: round.choices,

@@ -53,15 +53,7 @@
           </div>
           <div id="ten-blocks" role="img"></div>
           <button id="play-ten" class="primary" type="button" aria-label="10 で あそぶ">あそぶ</button>
-        </div>
-        <div class="other-modes">
-          <p id="other-modes-label">ほかの かずで あそぶ</p>
-          <div id="modes" class="modes" role="group" aria-labelledby="other-modes-label">
-            <button id="play-random" class="choice" type="button">
-              <span>ランダム</span>
-              <span id="random-chips" aria-hidden="true"></span>
-            </button>
-          </div>
+          <button id="select-total" class="utility" type="button" aria-haspopup="dialog">ほかの かずで あそぶ</button>
         </div>
       </section>
       <section id="game" class="game-screen complement" aria-label="ブロック 10" hidden>
@@ -149,18 +141,13 @@
         <button id="reset-confirm" class="utility" type="submit">はい</button>
       </form>
     </dialog>
-    <dialog id="total-editor" class="settings-dialog" aria-labelledby="editor-title">
-      <div class="editor-panel">
-        <div class="editor-heading">
-          <h2 id="editor-title">あそびたい かずを えらんでね</h2>
-          <p id="editor-count" role="status" hidden></p>
-        </div>
-        <div class="editor-options">
-          <div id="editor-numbers" class="editor-numbers" role="group" aria-labelledby="editor-title"></div>
-        </div>
-        <p id="editor-empty-note" hidden>えらばずに とじると、5 と 10 に もどるよ。</p>
-        <form method="dialog"><button class="utility" type="submit" autofocus>とじる</button></form>
-      </div>
+    <dialog id="total-picker" class="settings-dialog" aria-labelledby="total-picker-title">
+      <h2 id="total-picker-title">どの かずで あそぶ？</h2>
+      <div id="total-numbers" class="total-numbers" role="group" aria-labelledby="total-picker-title"></div>
+      <form method="dialog" class="total-actions">
+        <button class="utility" type="submit">とじる</button>
+        <button id="play-selected" class="primary" type="button">あそぶ</button>
+      </form>
     </dialog>
     <div id="effects" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>

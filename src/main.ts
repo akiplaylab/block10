@@ -4,8 +4,8 @@ import { burst, fly, flyNumber, pause } from './effects';
 import { blocksPerRow, classifyInput, createQuestionSource, equationFor, recordAttempt, type ComplementRound, type Operation } from './complement';
 import { initializeOffline } from './offline';
 import { renderOperator } from './operator-symbol';
-import { defaultFavoriteTotals, defaultRandomTotals, drawTotal, mainTotal, maxRandomTotals, selectableTotals } from './random-totals';
-import { defaultAnswerMethod, defaultOperation, defaultSound, isAnswerMethod, readAnswerMethod, readFavoriteTotals, readOperation, readRandomTotals, readSound, saveAnswerMethod, saveComplementCompletion, saveFavoriteTotals, saveOperation, saveRandomTotals, saveSound, type AnswerMethod } from './storage';
+import { mainTotal, selectableTotals } from './totals';
+import { defaultAnswerMethod, defaultOperation, defaultSound, isAnswerMethod, readAnswerMethod, readLastSelectedTotal, readOperation, readSound, saveAnswerMethod, saveComplementCompletion, saveLastSelectedTotal, saveOperation, saveSound, type AnswerMethod } from './storage';
 
 function element<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -14,10 +14,9 @@ function element<T extends HTMLElement = HTMLElement>(id: string) {
 const title = element('title');
 const applyOfflineUpdate = initializeOffline(title);
 const game = element('game');
-const modes = element('modes');
 const tenBlocks = element('ten-blocks');
 const playTen = element<HTMLButtonElement>('play-ten');
-const playRandom = element<HTMLButtonElement>('play-random');
+const selectTotal = element<HTMLButtonElement>('select-total');
 const home = element<HTMLButtonElement>('home');
 const settingsOpen = element<HTMLButtonElement>('settings-open');
 const settings = element<HTMLDialogElement>('settings');
@@ -26,10 +25,9 @@ const operations = settings.querySelectorAll<HTMLInputElement>('input[name="oper
 const answerOptions = settings.querySelectorAll<HTMLInputElement>('input[name="answer-method"]');
 const resetOpen = element<HTMLButtonElement>('reset-open');
 const resetSettings = element<HTMLDialogElement>('reset-settings');
-const editor = element<HTMLDialogElement>('total-editor');
-const editorNumbers = element('editor-numbers');
-const editorCount = element('editor-count');
-const editorEmptyNote = element('editor-empty-note');
+const totalPicker = element<HTMLDialogElement>('total-picker');
+const totalNumbers = element('total-numbers');
+const playSelected = element<HTMLButtonElement>('play-selected');
 const sound = element<HTMLButtonElement>('sound');
 const next = element<HTMLButtonElement>('next');
 const supply = element('supply');
@@ -57,8 +55,6 @@ let operation = readOperation();
 let soundEnabled = readSound();
 const audio = initializeAudio(() => soundEnabled);
 let answerMethod = readAnswerMethod();
-let favoriteTotals = readFavoriteTotals();
-let randomTotals = readRandomTotals();
 let clearTrial: (() => void) | undefined;
 
 function showSound() {
@@ -94,8 +90,6 @@ function showOperation() {
   tenBlocks.setAttribute('aria-label', operation === 'subtraction'
     ? `あお ${known}こを のこす、オレンジ ${missing}こを とる`
     : `あお ${known}こ、あき ${missing}マス`);
-  playTen.setAttribute('aria-label', operation === 'subtraction' ? `${mainTotal} から ひく` : `${mainTotal} を つくる`);
-  showFavorites();
 }
 
 function makeBlock(color: 'orange' | 'blue') {
@@ -367,7 +361,7 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
   phase = 'complete';
   collected += 1;
   showScore();
-  saveComplementCompletion(current, operation, !!randomCandidates);
+  saveComplementCompletion(current, operation);
   supply.hidden = true;
   result.hidden = false;
   next.hidden = false;
@@ -381,9 +375,8 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
   if (!settings.open) next.focus({ preventScroll: true });
 }
 
-function startMode(button: HTMLButtonElement, total: number, candidates?: number[]) {
+function startMode(button: HTMLButtonElement, total: number) {
   activeMode = button;
-  randomCandidates = candidates;
   audio.prepare();
   collected = 0;
   begin(total);
@@ -393,135 +386,40 @@ playTen.addEventListener('click', () => {
   if (game.hidden) startMode(playTen, mainTotal);
 });
 
-function makeModeCard(play: HTMLButtonElement, favoriteIndex?: number) {
-  const card = document.createElement('div');
-  card.className = 'mode-card';
-  const edit = document.createElement('button');
-  edit.type = 'button';
-  edit.className = 'utility edit-total';
-  edit.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>';
-  edit.addEventListener('click', () => openTotalEditor(card, favoriteIndex));
-  card.append(play, edit);
-  return card;
-}
+let selectedTotal = mainTotal;
 
-const randomCard = makeModeCard(playRandom);
-randomCard.lastElementChild!.setAttribute('aria-label', 'ランダムの かずを かえる');
-modes.append(randomCard);
-
-const favoriteButtons = favoriteTotals.map((_, index) => {
+const totalButtons = selectableTotals.map(total => {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'choice';
+  button.className = 'utility';
+  button.textContent = String(total);
   button.addEventListener('click', () => {
-    if (game.hidden) startMode(button, favoriteTotals[index]);
+    selectedTotal = total;
+    showSelectedTotal();
   });
-  modes.insertBefore(makeModeCard(button, index), randomCard);
   return button;
 });
+totalNumbers.replaceChildren(...totalButtons);
 
-function showFavorites() {
-  favoriteButtons.forEach((button, index) => {
-    const total = favoriteTotals[index];
-    const { number, pieces } = makeNumberDisplay(total, 'blue');
-    button.replaceChildren(number, pieces);
-    button.nextElementSibling!.setAttribute('aria-label', total + ' の カードを かえる');
-    button.setAttribute('aria-label', operation === 'subtraction' ? total + ' から ひく' : total + ' を つくる');
+function showSelectedTotal() {
+  totalButtons.forEach((button, index) => {
+    button.setAttribute('aria-pressed', String(selectableTotals[index] === selectedTotal));
   });
 }
 
-function showRandomMode() {
-  const candidates = [...randomTotals].sort((a, b) => a - b);
-  playRandom.setAttribute('aria-label', candidates.length ? 'ランダム ' + candidates.join('、') : 'ランダム');
-  element('random-chips').replaceChildren(...candidates.map(total => {
-    const chip = document.createElement('span');
-    chip.textContent = String(total);
-    return chip;
-  }));
-}
-
-playRandom.addEventListener('click', () => {
-  if (game.hidden && randomTotals.length) startMode(playRandom, drawTotal(randomTotals), [...randomTotals]);
+selectTotal.addEventListener('click', () => {
+  if (!game.hidden) return;
+  selectedTotal = readLastSelectedTotal();
+  showSelectedTotal();
+  totalPicker.showModal();
 });
 
-function positionTotalEditor(card: HTMLElement) {
-  const { clientWidth: width, clientHeight: height } = document.documentElement;
-  const bounds = card.getBoundingClientRect();
-  const gap = 16;
-  const edge = 12;
-  const above = bounds.top - gap;
-  const below = height - bounds.bottom - gap;
-  const placeAbove = above >= below;
-  const editorWidth = editor.offsetWidth;
-  const center = bounds.left + bounds.width / 2;
-  const left = Math.max(edge, Math.min(center - editorWidth / 2, width - editorWidth - edge));
-  editor.dataset.side = placeAbove ? 'above' : 'below';
-  editor.style.left = left + 'px';
-  editor.style.setProperty('--editor-arrow', center - left + 'px');
-  editor.style.setProperty('--editor-anchor', (placeAbove ? height - above : bounds.bottom + gap) + 'px');
-  editor.style.setProperty('--editor-height', Math.max(0, Math.max(above, below) - edge) + 'px');
-}
-
-function openTotalEditor(card: HTMLElement, favoriteIndex?: number) {
-  const random = favoriteIndex === undefined;
-  editorCount.hidden = !random;
-  editorEmptyNote.hidden = !random;
-  const buttons = selectableTotals.map(total => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'utility';
-    button.textContent = String(total);
-    button.addEventListener('click', () => {
-      if (button.getAttribute('aria-disabled') === 'true') return;
-      if (random) {
-        randomTotals = randomTotals.includes(total)
-          ? randomTotals.filter(candidate => candidate !== total)
-          : [...randomTotals, total].sort((a, b) => a - b);
-        saveRandomTotals(randomTotals);
-        showRandomMode();
-      } else {
-        favoriteTotals[favoriteIndex] = total;
-        saveFavoriteTotals(favoriteTotals);
-        showFavorites();
-      }
-      refresh();
-    });
-    return button;
-  });
-
-  function refresh() {
-    buttons.forEach((button, index) => {
-      const total = selectableTotals[index];
-      const pressed = random ? randomTotals.includes(total) : total === favoriteTotals[favoriteIndex];
-      const unavailable = random
-        ? !pressed && randomTotals.length === maxRandomTotals
-        : total === mainTotal || (!pressed && favoriteTotals.includes(total));
-      button.setAttribute('aria-pressed', String(pressed));
-      button.setAttribute('aria-disabled', String(unavailable));
-    });
-    if (random) {
-      editorCount.textContent = `${randomTotals.length} / ${maxRandomTotals} つ せんたくちゅう`;
-      editorEmptyNote.classList.toggle('invisible', randomTotals.length > 0);
-    }
-  }
-
-  editorNumbers.replaceChildren(...buttons);
-  refresh();
-  card.classList.add('editing');
-  editor.showModal();
-  const reposition = () => positionTotalEditor(card);
-  reposition();
-  window.addEventListener('resize', reposition);
-  editor.addEventListener('close', () => {
-    if (random && !randomTotals.length) {
-      randomTotals = [...defaultRandomTotals];
-      saveRandomTotals(randomTotals);
-      showRandomMode();
-    }
-    card.classList.remove('editing');
-    window.removeEventListener('resize', reposition);
-  }, { once: true });
-}
+playSelected.addEventListener('click', () => {
+  if (!totalPicker.open || !game.hidden) return;
+  totalPicker.close();
+  startMode(selectTotal, selectedTotal);
+  saveLastSelectedTotal(selectedTotal);
+});
 
 for (const type of ['contextmenu', 'dragstart']) {
   document.body.addEventListener(type, event => {
@@ -591,16 +489,11 @@ element('reset-confirm').addEventListener('click', () => {
   setAnswerMethod(defaultAnswerMethod);
   showAnswerOptions();
   setSound(defaultSound);
-  favoriteTotals = [...defaultFavoriteTotals];
-  randomTotals = [...defaultRandomTotals];
-  saveFavoriteTotals(favoriteTotals);
-  saveRandomTotals(randomTotals);
   setOperation(defaultOperation);
-  showRandomMode();
 });
 
 function advanceRound(current: ComplementRound) {
-  begin(randomCandidates ? drawTotal(randomCandidates) : current.total);
+  begin(current.total);
 }
 
 next.addEventListener('click', () => {
@@ -622,4 +515,3 @@ operations.forEach(option => {
 
 showSound();
 showOperation();
-showRandomMode();
