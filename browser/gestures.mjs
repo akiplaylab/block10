@@ -27,6 +27,81 @@ async function defaults(page, selector, allowed) {
   }
 }
 
+test('answer audio survives page return and stays silent when switched off', async t => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('block10.answerMethod', 'input');
+    localStorage.setItem('block10.sound', 'on');
+    const NativeAudioContext = window.AudioContext;
+    window.audioProbe = { contexts: [], frequencies: [] };
+    window.AudioContext = class extends NativeAudioContext {
+      constructor() {
+        super();
+        window.audioProbe.contexts.push(this);
+      }
+
+      createOscillator() {
+        const oscillator = super.createOscillator();
+        const start = oscillator.start.bind(oscillator);
+        oscillator.start = time => {
+          window.audioProbe.frequencies.push(oscillator.frequency.value);
+          start(time);
+        };
+        return oscillator;
+      }
+    };
+  });
+  await page.goto(url);
+  await page.locator('#play-ten').click();
+
+  const answer = async (correct = true) => {
+    const missing = 10 - Number(await page.locator('#first').textContent());
+    const digit = correct ? missing : missing === 1 ? 2 : 1;
+    await page.locator('.keypad').getByRole('button', { name: String(digit), exact: true }).click();
+    if (correct) await page.locator('#next').waitFor();
+    else await page.waitForFunction(() => document.querySelector('#feedback').textContent.length > 0);
+  };
+  const expectTones = async expected => {
+    await page.waitForFunction(count => window.audioProbe.frequencies.length >= count, expected.length);
+    const frequencies = await page.evaluate(() => window.audioProbe.frequencies.splice(0).map(Math.round));
+    assert.deepEqual(frequencies, expected);
+  };
+  const leaveAndReturn = () => page.evaluate(async () => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    await window.audioProbe.contexts[0].suspend();
+    window.dispatchEvent(new PageTransitionEvent('pageshow'));
+  });
+
+  await answer(false);
+  await expectTones([440, 330]);
+  await answer();
+  await expectTones([523, 659, 523, 659, 784, 1047]);
+  await page.locator('#next').click();
+
+  await leaveAndReturn();
+  await answer();
+  await expectTones([523, 659, 523, 659, 784, 1047]);
+  assert.equal(await page.evaluate(() => window.audioProbe.contexts.length), 1);
+  await page.locator('#next').click();
+
+  await page.locator('#settings-open').click();
+  await page.locator('#sound').click();
+  await page.locator('#settings-close').click();
+  await leaveAndReturn();
+  await answer();
+  assert.deepEqual(await page.evaluate(() => window.audioProbe.frequencies), []);
+  assert.equal(await page.evaluate(() => window.audioProbe.contexts[0].state), 'suspended');
+
+  await page.locator('#next').click();
+  await page.locator('#settings-open').click();
+  await page.locator('#sound').click();
+  await page.locator('#settings-close').click();
+  await answer();
+  await expectTones([523, 659, 523, 659, 784, 1047]);
+});
+
 async function setMotionTestPreferences(page, operation, method, drawsBeforeKnown) {
   await page.addInitScript(({ operation, method, drawsBeforeKnown }) => {
     localStorage.setItem('block10.operation', operation);
