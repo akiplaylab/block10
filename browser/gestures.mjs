@@ -274,7 +274,9 @@ test('two-digit keyboard input flies once and completes after a settings change'
   page.setDefaultTimeout(5000);
   await setMotionTestPreferences(page, 'addition', 'input', 11);
   await page.goto(url);
-  await page.getByRole('button', { name: '20 を つくる', exact: true }).click();
+  await page.locator('#select-total').click();
+  await page.locator('#total-numbers').getByRole('button', { name: '20', exact: true }).click();
+  await page.locator('#play-selected').click();
   await page.keyboard.press('1');
   assert.equal(await page.locator('#second').textContent(), '1');
   assert.equal(await page.locator('#effects .number-flyer').count(), 0);
@@ -345,7 +347,7 @@ test('touch zoom works at home and is suppressed during play', async t => {
   assert.equal(await page.evaluate(() => visualViewport.scale), initialScale);
 });
 
-test('a short landscape viewport can scroll to the settings and editor controls', async t => {
+test('a short landscape viewport can scroll to the settings and total picker controls', async t => {
   const context = await browser.newContext({ viewport: { width: 568, height: 240 }, hasTouch: true, isMobile: true });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -357,11 +359,35 @@ test('a short landscape viewport can scroll to the settings and editor controls'
   await defaults(page, '#reset-settings h2', true);
   await page.keyboard.press('Escape');
   await page.locator('#settings-close').tap();
-  await page.getByRole('button', { name: 'ランダムの かずを かえる' }).tap();
-  await defaults(page, '#total-editor h2', true);
-  await page.locator('#total-editor form button').tap();
-  await page.locator('#total-editor').waitFor({ state: 'hidden' });
+  await page.locator('#select-total').tap();
+  await defaults(page, '#total-picker h2', true);
+  await page.locator('#total-picker button[type=submit]').tap();
+  await page.locator('#total-picker').waitFor({ state: 'hidden' });
 });
+
+for (const [width, height] of [[320, 568], [568, 240], [768, 1024], [1280, 800]]) {
+  test(`total selection is usable at ${width} × ${height}`, async t => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width <= 768 });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.evaluate(() => localStorage.setItem('block10.lastSelectedTotal', '21'));
+    const open = page.locator('#select-total');
+    const trigger = await open.boundingBox();
+    assert.ok(trigger.y >= 0 && trigger.y + trigger.height <= height);
+    await open.click();
+    const numbers = page.locator('#total-numbers button');
+    assert.deepEqual(await numbers.allTextContents(), Array.from({ length: 19 }, (_, index) => String(index + 2)));
+    assert.equal(await page.locator('#total-numbers [aria-pressed=true]').textContent(), '10');
+    const dialog = page.locator('#total-picker');
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight));
+    await numbers.last().click();
+    assert.equal(await page.locator('#total-numbers [aria-pressed=true]').textContent(), '20');
+    assert.ok(await page.locator('#game').isHidden());
+    await page.locator('#play-selected').click();
+    assert.equal(await page.locator('#answer').textContent(), '20');
+  });
+}
 
 test('a short play viewport can scroll to the full keypad', async t => {
   const context = await browser.newContext({ viewport: { width: 270, height: 275 }, hasTouch: true, isMobile: true });
