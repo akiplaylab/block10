@@ -1,5 +1,5 @@
 import './style.css';
-import { enableSound, playSound } from './audio';
+import { initializeAudio } from './audio';
 import { burst, fly, flyNumber, pause } from './effects';
 import { blocksPerRow, classifyInput, createQuestionSource, equationFor, recordAttempt, type ComplementRound, type Operation } from './complement';
 import { initializeOffline } from './offline';
@@ -55,6 +55,7 @@ let phase: 'choosing' | 'animating' | 'complete' = 'choosing';
 let collected = 0;
 let operation = readOperation();
 let soundEnabled = readSound();
+const audio = initializeAudio(() => soundEnabled);
 let answerMethod = readAnswerMethod();
 let favoriteTotals = readFavoriteTotals();
 let randomTotals = readRandomTotals();
@@ -217,6 +218,7 @@ function boardCellClass(known: number, index: number) {
 }
 
 function begin(total: number) {
+  audio.cancel();
   clearTrial?.();
   let source = questions.get(total);
   if (!source) {
@@ -317,17 +319,17 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
   clearTrial?.();
   phase = 'animating';
   setInputEnabled(false);
-  enableSound(soundEnabled);
+  const answer = audio.beginAnswer();
   const correct = recordAttempt(current, quantity);
   const restoreBlocks = blocks.length ? await showBlockAttempt(current, blocks, correct) : undefined;
   if (correct && !blocks.length) {
-    playSound('place');
+    audio.play(answer, 'place');
     if (number) await flyNumber(effects, number, second, String(quantity));
   }
   if (round !== current) return;
 
   if (!correct) {
-    playSound('incorrect');
+    audio.play(answer, 'incorrect');
     const extra = quantity - current.answer;
     feedback.textContent = extra > 0 ? 'ちょっと おおいね' : 'ちょっと たりないね';
     if (blocks.length && operation === 'addition') {
@@ -352,7 +354,7 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
   second.textContent = String(quantity);
   second.classList.add('solved');
   if (blocks.length) {
-    playSound('place');
+    audio.play(answer, 'place');
     board.classList.add('flash');
     await pause(155);
     if (round !== current) return;
@@ -375,14 +377,14 @@ async function choose(current: ComplementRound, quantity: number, control: HTMLE
     burst(effects, equation, 12, 'around');
     equation.classList.add('celebrate');
   }
-  playSound('ten');
+  audio.play(answer, 'ten');
   if (!settings.open) next.focus({ preventScroll: true });
 }
 
 function startMode(button: HTMLButtonElement, total: number, candidates?: number[]) {
   activeMode = button;
   randomCandidates = candidates;
-  enableSound(soundEnabled);
+  audio.prepare();
   collected = 0;
   begin(total);
 }
@@ -530,6 +532,7 @@ for (const type of ['contextmenu', 'dragstart']) {
 }
 
 home.addEventListener('click', () => {
+  audio.cancel();
   round = undefined;
   clearTrial?.();
   second.textContent = '?';
@@ -574,7 +577,7 @@ function setAnswerMethod(method: AnswerMethod) {
 
 function setSound(enabled: boolean) {
   soundEnabled = enabled;
-  enableSound(soundEnabled);
+  audio.settingsChanged(soundEnabled);
   saveSound(soundEnabled);
   showSound();
 }
