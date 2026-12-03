@@ -15,7 +15,12 @@ defaults:
     shell: bash
 
 concurrency:
-  group: github-pages
+  group: >-
+    ${{ (github.event_name != 'workflow_run' ||
+         (github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.id == github.event.repository.id))
+        && 'github-pages' || format('ignored-pages-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -23,28 +28,46 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
-        (github.event.workflow_run.event == 'pull_request_target' &&
-         github.event.workflow_run.conclusion == 'success'))
+        (github.event.workflow_run.event == 'pull_request' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.id == github.event.repository.id))
     runs-on: ubuntu-latest
     permissions:
+      actions: read
+      contents: read
       pull-requests: read
     outputs:
-      previews: ${{ steps.previews.outputs.previews }}
+      main_sha: ${{ steps.snapshot.outputs.main_sha }}
+      previews: ${{ steps.snapshot.outputs.previews }}
     steps:
-      - id: previews
+      - id: notification
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
+          accepted=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" |
+            jq -c 'any(.[].jobs[]; .name == "request" and .conclusion == "success")')
+          printf 'accepted=%s\n' "$accepted" >> "$GITHUB_OUTPUT"
+      - id: snapshot
+        if: github.event_name != 'workflow_run' || steps.notification.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: &read_snapshot |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          [[ "$main_sha" =~ ^[a-f0-9]{40}$ ]]
           previews=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" |
-            jq -ce --arg repo "$GITHUB_REPOSITORY" '
-              add | map(select(.head.repo.full_name == $repo)
+            jq -ce --argjson repo_id "$GITHUB_REPOSITORY_ID" '
+              map(.[]) | map(select(.head.repo.id == $repo_id and .base.ref == "main")
                 | {number, title, sha: .head.sha}) | sort_by(.number)
             ')
+          printf 'main_sha=%s\n' "$main_sha" >> "$GITHUB_OUTPUT"
           printf 'previews=%s\n' "$previews" >> "$GITHUB_OUTPUT"
 
   preview:
     needs: select
-    if: needs.select.outputs.previews != '[]'
+    if: needs.select.outputs.main_sha != '' && needs.select.outputs.previews != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +91,7 @@ jobs:
           VITE_TEST_PR: ${{ matrix.preview.number }}
           VITE_TEST_SHA: ${{ matrix.preview.sha }}
         run: |
+          test "$(git rev-parse HEAD)" = "$VITE_TEST_SHA"
           if [[ -f src/storage.ts ]]; then
             sed -i "s/? 'block10\.test' : 'block10';/? 'block10.test.pr-$VITE_TEST_PR' : 'block10';/" src/storage.ts
           fi
@@ -77,21 +101,21 @@ jobs:
           grep -Fq "TEST · PR #$VITE_TEST_PR · ${VITE_TEST_SHA:0:7}" dist/index.html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: pr-${{ matrix.preview.number }}
+          name: pr-${{ matrix.preview.number }}-${{ matrix.preview.sha }}
           path: dist
           if-no-files-found: error
           overwrite: true
 
   package:
     needs: [select, preview]
-    if: ${{ !cancelled() && needs.select.result == 'success' }}
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.select.outputs.main_sha != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: refs/heads/main
+          ref: ${{ needs.select.outputs.main_sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -104,24 +128,54 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           pattern: pr-*
-          path: dist/test
+          path: ${{ runner.temp }}/pages-previews
       - env:
           PREVIEWS: ${{ needs.select.outputs.previews }}
-        run: node build/pages-preview-index.mjs
+        run: |
+          mkdir -p dist/test
+          while read -r number sha; do
+            artifact="$RUNNER_TEMP/pages-previews/pr-$number-$sha"
+            if [[ -f "$artifact/index.html" ]] &&
+               grep -Fq 'name="robots" content="noindex"' "$artifact/index.html" &&
+               grep -Fq "TEST · PR #$number · ${sha:0:7}" "$artifact/index.html"; then
+              mv -- "$artifact" "dist/test/pr-$number"
+            fi
+          done < <(jq -r '.[] | "\(.number) \(.sha)"' <<< "$PREVIEWS")
+          node build/pages-preview-index.mjs
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: dist
 
   deploy:
-    needs: package
+    needs: [select, package]
     if: ${{ !cancelled() && needs.package.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
+      pull-requests: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: *read_snapshot
+      - name: Check snapshot freshness
+        id: freshness
+        env:
+          SELECTED_MAIN_SHA: ${{ needs.select.outputs.main_sha }}
+          SELECTED_PREVIEWS: ${{ needs.select.outputs.previews }}
+          CURRENT_MAIN_SHA: ${{ steps.current.outputs.main_sha }}
+          CURRENT_PREVIEWS: ${{ steps.current.outputs.previews }}
+        run: |
+          if [[ "$SELECTED_MAIN_SHA" == "$CURRENT_MAIN_SHA" && "$SELECTED_PREVIEWS" == "$CURRENT_PREVIEWS" ]]; then
+            printf 'fresh=true\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The main SHA or open previews changed during the build. Skipping this deployment."
+          fi
       - id: deployment
+        if: steps.freshness.outputs.fresh == 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

@@ -1,13 +1,17 @@
 name: Request Pages preview
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, closed, edited]
 
 permissions: {}
 
 jobs:
   request:
+    if: >-
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      (github.event.pull_request.base.ref == 'main' ||
+       (github.event.action == 'edited' && github.event.changes.base.ref.from == 'main'))
     runs-on: ubuntu-latest
     steps:
       - run: echo "Refresh the Pages previews."

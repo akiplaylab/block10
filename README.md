@@ -13,6 +13,14 @@
 - [仕様書](docs/Specification.md)
 - [開発ガイド](docs/Development.md)
 
+## GitHub Pages への公開
+
+GitHub Actions は `main` を [本番](https://akiplaylab.github.io/block10/) に公開します。[PR プレビュー一覧](https://akiplaylab.github.io/block10/test/) には、同一リポジトリのブランチから `main` に向けたオープン PR のうち、ビルドに成功したものが並びます。各プレビューのパスは `/block10/test/pr-<PR 番号>/` です。
+
+`main` への push と、PR の作成・更新・再オープン・クローズ・編集の通知で自動更新します。マージやクローズ、ベースブランチの `main` からの変更に伴い、対象のプレビューを削除します。
+
+マージ競合などで `pull_request` の通知が実行されない場合は、リポジトリの「Actions」→「Deploy to GitHub Pages」→「Run workflow」を開き、ブランチに `main` を選んで手動実行します。
+
 ## ライセンス
 
 ブロック 10 は [MIT License](LICENSE) のもとで公開されています。
