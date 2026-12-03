@@ -16,5 +16,8 @@
     "playwright": "^1.65.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.0"
+  },
+  "dependencies": {
+    "@akiplaylab/web-common": "git+https://github.com/akiplaylab/web-common.git#v0.1.0"
   }
 }

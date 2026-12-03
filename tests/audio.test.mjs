@@ -1,215 +1,191 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { AudioLifecycle } from '../src/audio.ts';
+import { initializeAudio } from '../src/audio.ts';
 
-class Context {
-  state = 'running';
-  stalled = false;
-  resumeCalls = 0;
-  closeCalls = 0;
-
-  get currentTime() { return this.stalled ? 0 : performance.now() / 1000; }
-
-  recover = async () => { this.state = 'running'; };
-
-  resume() {
-    this.resumeCalls++;
-    return this.recover();
-  }
-
-  async close() {
-    this.closeCalls++;
-    this.state = 'closed';
-  }
+class Gain {
+  gain = {
+    value: 0,
+    setValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+  };
+  connect(target) { this.target = target; }
+  disconnect() { this.target = undefined; }
 }
 
-function setup() {
+class Tone {
+  frequency = { value: 0 };
+  stops = [];
+  connect(target) { this.target = target; }
+  disconnect() { this.target = undefined; }
+  start(time) { this.startTime = time; }
+  stop(time) { this.stops.push(time); }
+}
+
+function setup(t) {
   const contexts = [];
-  const releases = [];
-  const played = [];
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const window = new EventTarget();
+  const globals = {
+    window,
+    document,
+    webkitAudioContext: class {
+      state = 'running';
+      destination = {};
+      tones = [];
+      gains = [];
+
+      constructor() { contexts.push(this); }
+      get currentTime() { return performance.now() / 1000; }
+      async resume() { this.state = 'running'; }
+      async close() { this.state = 'closed'; }
+      createGain() {
+        const gain = new Gain();
+        this.gains.push(gain);
+        return gain;
+      }
+      createOscillator() {
+        const tone = new Tone();
+        this.tones.push(tone);
+        return tone;
+      }
+    },
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => Reflect.deleteProperty(globalThis, name));
+  }
+
   let enabled = true;
-  const audio = new AudioLifecycle(() => enabled, replacing => releases.push(replacing), () => {
-    const context = new Context();
-    contexts.push(context);
-    return context;
-  });
+  const audio = initializeAudio(() => enabled);
   return {
-    audio, contexts, releases, played,
-    get first() { return contexts[0]; },
-    play(answer, maxDelay = 1000) {
-      audio.play(answer, maxDelay, context => played.push(context));
-    },
-    mute() {
-      enabled = false;
-      audio.mute();
-    },
-    unmute() {
-      enabled = true;
-      audio.prepare();
+    audio, contexts, document, window,
+    setSound(value) {
+      enabled = value;
+      audio.settingsChanged(value);
     },
   };
 }
+
+const frequencies = context => context.tones.map(tone => tone.frequency.value);
+const correctFrequencies = [523.25, 659.25, 523.25, 659.25, 783.99, 1046.5];
 
 async function until(condition) {
   const deadline = performance.now() + 1500;
   while (!condition()) {
     assert.ok(performance.now() < deadline, 'Timed out waiting for audio recovery');
-    await delay(10);
+    await delay(5);
   }
 }
 
-test('first answer plays immediately and healthy contexts are reused', () => {
-  const sound = setup();
-  sound.audio.show();
-  assert.equal(sound.contexts.length, 0);
-  sound.play(sound.audio.beginAnswer());
-  sound.play(sound.audio.beginAnswer());
-  assert.deepEqual(sound.played, [sound.first, sound.first]);
-  assert.equal(sound.first.resumeCalls, 0);
-});
-
-test('an interrupted context waits for resume and coalesces recovery', async () => {
-  const sound = setup();
-  sound.audio.beginAnswer();
-  sound.first.state = 'interrupted';
-  let finish;
-  sound.first.recover = () => new Promise(resolve => {
-    finish = () => { sound.first.state = 'running'; resolve(); };
-  });
-  sound.play(sound.audio.beginAnswer());
-  sound.play(sound.audio.beginAnswer());
-  assert.equal(sound.first.resumeCalls, 1);
-  assert.deepEqual(sound.played, []);
-  finish();
-  await until(() => sound.played.length);
-  assert.deepEqual(sound.played, [sound.first]);
-  assert.equal(sound.contexts.length, 1);
-});
-
-for (const state of ['closed', 'rejected resume', 'pending resume']) {
-  test(`replaces an audio context after ${state}`, async () => {
-    const sound = setup();
-    sound.audio.beginAnswer();
-    sound.first.state = state === 'closed' ? 'closed' : 'suspended';
-    sound.first.recover = state === 'rejected resume'
-      ? async () => { throw new Error('failed to resume'); }
-      : () => new Promise(() => {});
-    sound.play(sound.audio.beginAnswer());
-    await until(() => sound.played.length);
-    assert.deepEqual(sound.played, [sound.contexts[1]]);
-    assert.equal(sound.contexts.length, 2);
-    assert.equal(sound.first.closeCalls, state === 'closed' ? 0 : 1);
-    assert.equal(sound.releases.filter(Boolean).length, 1);
-  });
+function assertReleased(tones, gains) {
+  for (const tone of tones) {
+    assert.equal(tone.stops.at(-1), undefined);
+    assert.equal(tone.target, undefined);
+    assert.equal(tone.onended, null);
+  }
+  for (const gain of gains) assert.equal(gain.target, undefined);
 }
 
-test('checks a stalled running clock after return and discards expired audio', async () => {
-  const sound = setup();
-  const previous = sound.audio.beginAnswer();
-  sound.audio.hide();
-  sound.first.stalled = true;
-  sound.play(previous);
-  sound.audio.show();
-  sound.audio.show();
-  const answer = sound.audio.beginAnswer();
-  sound.play(answer, 32);
-  assert.equal(sound.contexts.length, 1);
-  await until(() => sound.contexts.length === 2);
-  assert.deepEqual(sound.played, []);
-  sound.play(answer);
-  await until(() => sound.played.length);
-  assert.deepEqual(sound.played, [sound.contexts[1]]);
-  assert.equal(sound.first.closeCalls, 1);
+test('healthy answers preserve both cues and cancel only pending audio', t => {
+  const { audio, contexts } = setup(t);
+  assert.equal(contexts.length, 0);
+  const answer = audio.beginAnswer();
+  audio.play(answer, 'place');
+  audio.play(answer, 'ten');
+  const [context] = contexts;
+  assert.deepEqual(frequencies(context), correctFrequencies);
+  assert.equal(context.gains[0].gain.value, 0.24);
+  assert.ok(Math.abs(context.tones[1].startTime - context.tones[0].startTime - 0.032) < 1e-6);
+  assert.ok(Math.abs(context.tones[3].startTime - context.tones[2].startTime - 0.06) < 1e-6);
+
+  audio.cancel();
+  audio.play(answer, 'incorrect');
+  audio.play(audio.beginAnswer(), 'incorrect');
+  assert.deepEqual(frequencies(context), [...correctFrequencies, 440, 329.63]);
+  assert.ok(context.tones.every(tone => tone.stops.length === 1));
+  assert.equal(contexts.length, 1);
+
+  const tone = context.tones[0];
+  const envelope = tone.target;
+  tone.onended();
+  assert.equal(tone.target, undefined);
+  assert.equal(envelope.target, undefined);
+  assert.equal(context.gains[0].target, context.destination);
 });
 
-test('does not replace a running clock that advances on the second observation', async () => {
-  const sound = setup();
-  sound.audio.beginAnswer();
-  sound.audio.hide();
-  let observations = 0;
-  Object.defineProperty(sound.first, 'currentTime', {
-    get: () => ++observations >= 3 ? 1 : 0,
+test('interrupted audio restores both current cues after checking the clock', async t => {
+  const { audio, contexts } = setup(t);
+  audio.prepare();
+  const [context] = contexts;
+  context.state = 'interrupted';
+  audio.play(audio.beginAnswer(), 'incorrect');
+  const canceled = audio.beginAnswer();
+  audio.play(canceled, 'incorrect');
+  audio.cancel();
+  audio.play(canceled, 'incorrect');
+  const answer = audio.beginAnswer();
+  audio.play(answer, 'place');
+  audio.play(answer, 'ten');
+  assert.deepEqual(frequencies(context), []);
+  await until(() => context.tones.length === 6);
+  assert.deepEqual(frequencies(context), correctFrequencies);
+  assert.equal(contexts.length, 1);
+});
+
+test('a cue waiting longer than 150 ms is discarded', async t => {
+  const { audio, contexts } = setup(t);
+  audio.prepare();
+  const [context] = contexts;
+  context.state = 'suspended';
+  let resume;
+  context.resume = () => new Promise(resolve => {
+    resume = () => { context.state = 'running'; resolve(); };
   });
-  sound.audio.show();
-  sound.play(sound.audio.beginAnswer());
-  await until(() => sound.played.length);
-  assert.equal(observations, 3);
-  assert.deepEqual(sound.played, [sound.first]);
-  assert.equal(sound.contexts.length, 1);
+  const answer = audio.beginAnswer();
+  audio.play(answer, 'incorrect');
+  await delay(100);
+  resume();
+  await delay(80);
+  audio.play(answer, 'place');
+  await until(() => context.tones.length >= 2);
+  assert.deepEqual(frequencies(context), [523.25, 659.25]);
 });
 
-test('a foreground resume can be retried in the next user activation', async () => {
-  const sound = setup();
-  sound.audio.beginAnswer();
-  sound.audio.hide();
-  sound.first.state = 'suspended';
-  let finish;
-  sound.first.recover = () => {
-    if (sound.first.resumeCalls === 1) return new Promise(resolve => { finish = resolve; });
-    sound.first.state = 'running';
-    finish();
-    return Promise.resolve();
-  };
-  sound.audio.show();
-  sound.play(sound.audio.beginAnswer());
-  sound.audio.prepare();
-  await until(() => sound.played.length);
-  assert.deepEqual(sound.played, [sound.first]);
-  assert.equal(sound.first.resumeCalls, 2);
-  assert.equal(sound.contexts.length, 1);
-});
+test('page events, mute and replacement release tones and rebuild output', async t => {
+  const { audio, contexts, document, window, setSound } = setup(t);
+  const initial = audio.beginAnswer();
+  audio.play(initial, 'place');
+  const [context] = contexts;
 
-test('muting and leaving the page discard active and deferred sound', async () => {
-  const sound = setup();
-  sound.audio.beginAnswer();
-  sound.first.state = 'suspended';
-  let finish;
-  sound.first.recover = () => new Promise(resolve => {
-    finish = () => { sound.first.state = 'running'; resolve(); };
-  });
-  const oldAnswer = sound.audio.beginAnswer();
-  sound.play(oldAnswer);
-  sound.mute();
-  sound.audio.hide();
-  sound.audio.show();
-  assert.equal(sound.first.resumeCalls, 1);
-  finish();
-  await delay(0);
-  sound.play(oldAnswer);
-  assert.deepEqual(sound.played, []);
-  sound.unmute();
-  sound.play(oldAnswer);
-  sound.play(sound.audio.beginAnswer());
-  await until(() => sound.played.length);
-  assert.deepEqual(sound.played, [sound.first]);
-  assert.equal(sound.contexts.length, 1);
-});
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  assertReleased(context.tones, context.gains);
+  audio.play(audio.beginAnswer(), 'incorrect');
+  assert.deepEqual(frequencies(context), [523.25, 659.25]);
 
-test('recovery plays both cues in order for the current answer', async () => {
-  const sound = setup();
-  sound.audio.beginAnswer();
-  sound.first.state = 'suspended';
-  const answer = sound.audio.beginAnswer();
-  for (const cue of ['place', 'ten']) {
-    sound.audio.play(answer, 1000, () => sound.played.push(cue));
-  }
-  await until(() => sound.played.length === 2);
-  assert.deepEqual(sound.played, ['place', 'ten']);
-});
+  document.visibilityState = 'visible';
+  window.dispatchEvent(new Event('pageshow'));
+  audio.play(audio.beginAnswer(), 'ten');
+  await until(() => context.tones.length === 6);
+  assert.equal(context.gains[3].target, context.destination);
 
-test('cancel discards deferred cues without cutting off healthy tones', async () => {
-  const sound = setup();
-  sound.play(sound.audio.beginAnswer());
-  sound.audio.cancel();
-  assert.deepEqual(sound.releases, []);
+  setSound(false);
+  assertReleased(context.tones, context.gains);
+  audio.play(audio.beginAnswer(), 'incorrect');
+  assert.equal(context.tones.length, 6);
+  setSound(true);
+  audio.play(audio.beginAnswer(), 'place');
+  await until(() => context.tones.length === 8);
 
-  sound.first.state = 'suspended';
-  const previous = sound.audio.beginAnswer();
-  sound.play(previous);
-  sound.audio.cancel();
-  sound.play(previous);
-  sound.play(sound.audio.beginAnswer());
-  await until(() => sound.played.length === 2);
-  assert.deepEqual(sound.played, [sound.first, sound.first]);
+  const tones = context.tones.slice(-2);
+  context.state = 'closed';
+  audio.play(audio.beginAnswer(), 'incorrect');
+  await until(() => contexts[1]?.tones.length === 2);
+  assertReleased(tones, context.gains);
+  assert.deepEqual(frequencies(contexts[1]), [440, 329.63]);
+  assert.equal(contexts[1].gains[0].target, contexts[1].destination);
+
+  window.dispatchEvent(new Event('pagehide'));
+  assertReleased(contexts[1].tones, contexts[1].gains);
 });
