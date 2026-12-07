@@ -99,6 +99,7 @@ jobs:
           npm run build:test -- --base "/${repository,,}/test/pr-$VITE_TEST_PR/"
           grep -Fq 'name="robots" content="noindex"' dist/index.html
           grep -Fq "TEST · PR #$VITE_TEST_PR · ${VITE_TEST_SHA:0:7}" dist/index.html
+          grep -Fq "バージョン ${VITE_TEST_SHA:0:7}" dist/index.html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pr-${{ matrix.preview.number }}-${{ matrix.preview.sha }}
@@ -123,7 +124,12 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm run test --if-present
-      - run: npm run build
+      - env:
+          VITE_BUILD_SHA: ${{ needs.select.outputs.main_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$VITE_BUILD_SHA"
+          npm run build
+          grep -Fq "バージョン ${VITE_BUILD_SHA:0:7}" dist/index.html
       - if: needs.preview.result != 'skipped'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
