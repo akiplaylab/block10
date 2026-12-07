@@ -10,7 +10,8 @@
     "test:offline": "node --test browser/offline.mjs",
     "build": "tsc --noEmit && vite build",
     "build:test": "tsc --noEmit && vite build --mode pages-test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "generate:icons": "node build/generate-icons.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.1",
