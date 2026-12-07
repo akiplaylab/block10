@@ -1,4 +1,4 @@
-import { AudioLifecycle } from '@akiplaylab/web-common';
+import { AudioLifecycle } from '@akiplaylab/web-common/audio';
 
 const notes = {
   place: [523.25, 659.25],
