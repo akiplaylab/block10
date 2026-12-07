@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="rainbow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#FF458B"/>
+      <stop offset="0.1111111111111111" stop-color="#FF654F"/>
+      <stop offset="0.2222222222222222" stop-color="#FF9E36"/>
+      <stop offset="0.3333333333333333" stop-color="#FFDE40"/>
+      <stop offset="0.4444444444444444" stop-color="#9CE84B"/>
+      <stop offset="0.5555555555555556" stop-color="#48DB91"/>
+      <stop offset="0.6666666666666666" stop-color="#22D7D2"/>
+      <stop offset="0.7777777777777778" stop-color="#22A7EF"/>
+      <stop offset="0.8888888888888888" stop-color="#526AF5"/>
+      <stop offset="1" stop-color="#A347EB"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0%" y1="0%" x2="40%" y2="100%">
+      <stop offset="0" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <path id="body" d="M25 27 H67.70177871865297 Q69.70177871865297 27 69.70177871865297 29 V50.29822128134703 Q69.70177871865297 52.29822128134703 71.70177871865297 52.29822128134703 H93 Q95 52.29822128134703 95 54.29822128134703 V97 Q95 107 85 107 H25 Q15 107 15 97 V37 Q15 27 25 27 Z"/>
+    <rect id="piece" x="69.70177871865297" y="27" width="25.298221281347033" height="25.298221281347033" rx="4"/>
+  </defs>
+  <rect width="120" height="120" fill="#202C3E"/>
+  <use href="#body" fill="url(#rainbow)"/>
+  <use href="#body" fill="url(#gloss)"/>
+  <g transform="translate(10 -10) rotate(10 82.35088935932649 39.64911064067351)">
+    <use href="#piece" fill="url(#rainbow)"/>
+    <use href="#piece" fill="url(#gloss)"/>
+  </g>
+</svg>
