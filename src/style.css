@@ -777,6 +777,30 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
 
 .offline-ready svg { flex: none; }
 
+.build-version {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: .8rem;
+}
+
+.build-version a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: inherit;
+  text-underline-offset: .15em;
+}
+
+.build-version a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 #total-picker {
   width: min(calc(100% - 24px), 560px);
   padding: clamp(12px, 2.5vw, 20px);
