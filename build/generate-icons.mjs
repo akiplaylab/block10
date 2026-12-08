@@ -2,10 +2,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const root = new URL('../', import.meta.url);
-const master = await readFile(new URL('build/icon.svg', root));
-const source = 'data:image/svg+xml;base64,' + master.toString('base64');
+const master = await readFile(new URL('build/icon.svg', root), 'utf8');
 const faviconSizes = [16, 32, 48];
-const comparisonSizes = [16, 32, 64, 180, 192, 512];
+const faviconOnly = process.argv.includes('--favicon-only');
 const pngFiles = new Map([
   [180, 'apple-touch-icon.png'],
   [192, 'pwa-192.png'],
@@ -14,23 +13,43 @@ const pngFiles = new Map([
 
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL });
 try {
-  const page = await browser.newPage({ viewport: { width: 1112, height: 640 } });
-  const sizes = [...new Set([...faviconSizes, ...comparisonSizes])];
-  const images = await page.evaluate(async ({ source, sizes }) => {
-    const image = new Image();
-    image.src = source;
-    await image.decode();
-    return Object.fromEntries(sizes.map(size => {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = size;
-      canvas.getContext('2d').drawImage(image, 0, 0, size, size);
-      return [size, canvas.toDataURL('image/png')];
-    }));
-  }, { source, sizes });
+  const page = await browser.newPage({ viewport: { width: 520, height: 280 }, deviceScaleFactor: 1 });
+  const { app, favicon } = await page.evaluate(async ({ master, faviconSizes, appSizes }) => {
+    async function render(svg, sizes) {
+      const image = new Image();
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await image.decode();
+      return Object.fromEntries(sizes.map(size => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        canvas.getContext('2d').drawImage(image, 0, 0, size, size);
+        return [size, canvas.toDataURL('image/png')];
+      }));
+    }
 
-  const png = size => Buffer.from(images[size].split(',')[1], 'base64');
-  for (const [size, name] of pngFiles) {
-    await writeFile(new URL('public/' + name, root), png(size));
+    const svg = new DOMParser().parseFromString(master, 'image/svg+xml').documentElement;
+    svg.querySelector('#background').remove();
+    svg.querySelectorAll('use[fill="url(#gloss)"], #gloss').forEach(element => element.remove());
+    const scale = 1.17;
+    const motif = svg.ownerDocument.createElementNS(svg.namespaceURI, 'g');
+    motif.setAttribute('transform', `translate(60 60) scale(${scale}) translate(-60 -60)`);
+    motif.setAttribute('stroke', '#202C3E');
+    motif.setAttribute('stroke-width', String(0.5 * 120 / 16 / scale));
+    motif.setAttribute('paint-order', 'stroke fill');
+    motif.append(...svg.querySelectorAll(':scope > use, :scope > g'));
+    svg.append(motif);
+
+    return {
+      app: await render(master, [...faviconSizes, ...appSizes]),
+      favicon: await render(new XMLSerializer().serializeToString(svg), faviconSizes),
+    };
+  }, { master, faviconSizes, appSizes: faviconOnly ? [] : [...pngFiles.keys()] });
+
+  const png = image => Buffer.from(image.split(',')[1], 'base64');
+  if (!faviconOnly) {
+    for (const [size, name] of pngFiles) {
+      await writeFile(new URL('public/' + name, root), png(app[size]));
+    }
   }
 
   const header = Buffer.alloc(6 + faviconSizes.length * 16);
@@ -38,7 +57,7 @@ try {
   header.writeUInt16LE(faviconSizes.length, 4);
   let offset = header.length;
   const frames = faviconSizes.map((size, index) => {
-    const frame = png(size);
+    const frame = png(favicon[size]);
     const entry = 6 + index * 16;
     header[entry] = header[entry + 1] = size;
     header.writeUInt16LE(1, entry + 4);
@@ -50,38 +69,27 @@ try {
   });
   await writeFile(new URL('public/favicon.ico', root), Buffer.concat([header, ...frames]));
 
-  const smallIcons = comparisonSizes.slice(0, 3).map(size =>
-    `<figure><img src="${images[size]}" width="${size}" height="${size}"><figcaption>${size} px</figcaption></figure>`
+  const pairs = faviconSizes.map(size =>
+    `<figure><img src="${app[size]}" width="${size}" height="${size}" alt="Before"><img src="${favicon[size]}" width="${size}" height="${size}" alt="After"></figure>`
   ).join('');
   await page.setContent(`<!doctype html><meta charset="utf-8">
     <style>
-      body { margin: 0; padding: 24px; background: #e6ebf1; color: #202c3e; font: 16px Arial, sans-serif; }
-      main { display: flex; gap: 24px; align-items: flex-start; }
-      aside { width: 528px; display: grid; gap: 16px; }
-      section { display: flex; justify-content: space-evenly; align-items: end; padding: 16px; }
-      figure { margin: 0; text-align: center; }
-      figcaption { margin-top: 8px; }
-      img { display: block; margin: auto; }
-      .light { background: #fafafa; color: #202c3e; }
-      .dark { background: #202124; color: #fff; }
-      .ios { border-radius: 22%; }
-      h1 { margin: 0 0 16px; font-size: 24px; }
+      body { margin: 0; padding: 16px; background: #e6ebf1; color: #202c3e; font: 14px Arial, sans-serif; }
+      h1 { margin: 0 0 12px; font-size: 18px; }
+      section, header { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+      section { min-height: 64px; align-items: center; }
+      header { padding-bottom: 6px; }
+      figure { margin: 0; display: flex; justify-content: center; gap: 16px; }
+      img { display: block; }
     </style>
-    <h1>Block10 icon · actual pixel sizes</h1>
-    <main>
-      <aside>
-        <section class="light" aria-label="Light background">${smallIcons}</section>
-        <section class="dark" aria-label="Dark background">${smallIcons}</section>
-        <section class="light">
-          <figure><img class="ios" src="${images[180]}"><figcaption>180 px · iOS mask approximation</figcaption></figure>
-          <figure><img src="${images[192]}"><figcaption>192 px · PWA</figcaption></figure>
-        </section>
-      </aside>
-      <figure><img src="${images[512]}"><figcaption>512 px · PWA</figcaption></figure>
-    </main>`, { waitUntil: 'load' });
-  const comparison = new URL('docs/screenshots/issue-147/', root);
+    <h1>Block10 favicon · before / after at actual size</h1>
+    <header>${faviconSizes.map(size => `<span>${size} px</span>`).join('')}</header>
+    <section style="background: #fafafa" aria-label="Light background">${pairs}</section>
+    <section style="background: #202124" aria-label="Dark background">${pairs}</section>
+    <section style="background: #52383E" aria-label="Red-brown background">${pairs}</section>`, { waitUntil: 'load' });
+  const comparison = new URL('docs/screenshots/issue-156/', root);
   await mkdir(comparison, { recursive: true });
-  await writeFile(new URL('icon-comparison.png', comparison), await page.screenshot({ animations: 'disabled' }));
+  await writeFile(new URL('favicon-comparison.png', comparison), await page.screenshot({ animations: 'disabled' }));
 } finally {
   await browser.close();
 }
