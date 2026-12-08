@@ -4,34 +4,30 @@ import { pagesOffline } from './build/pages-offline';
 const repositoryName = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'block10';
 const pagesBase = `/${repositoryName.toLowerCase()}/`;
 
-export default defineConfig(({ mode }) => ({
-  base: mode === 'pages-test' ? `${pagesBase}test/` : mode === 'production' ? pagesBase : '/',
-  build: { target: 'safari15' },
-  plugins: [pagesOffline(mode === 'pages-test'), {
-    name: 'build-version',
-    transformIndexHtml(html: string) {
-      const sha = (mode === 'pages-test' ? process.env.VITE_TEST_SHA : process.env.VITE_BUILD_SHA) ?? '';
-      const version = /^[0-9a-f]{7,40}$/.test(sha) ? `バージョン ${sha.slice(0, 7)}` : 'ローカルビルド';
-      return html.replace('id="build-version">ローカルビルド<', `id="build-version">${version}<`);
-    },
-  }, ...(mode === 'pages-test' ? [{
-    name: 'pages-test-banner',
-    transformIndexHtml() {
-      const pr = process.env.VITE_TEST_PR ?? '';
-      const sha = process.env.VITE_TEST_SHA ?? '';
-      const revision = /^\d+$/.test(pr) && /^[0-9a-f]{7,40}$/.test(sha)
-        ? `PR #${pr} · ${sha.slice(0, 7)}`
-        : 'ローカルビルド';
+export default defineConfig(({ mode }) => {
+  const preview = mode === 'pages-test';
+  const pr = process.env.VITE_TEST_PR ?? '';
+  const sha = (preview ? process.env.VITE_TEST_SHA : process.env.VITE_BUILD_SHA) ?? '';
+  const revision = /^[0-9a-f]{7,40}$/.test(sha) ? sha.slice(0, 7) : '';
+  const version = revision ? `バージョン ${revision}` : 'ローカルビルド';
+  const previewLabel = /^\d+$/.test(pr) ? `TEST · PR #${pr}` : 'TEST';
+  const previewLine = `<p class="build-version" data-preview-revision="${previewLabel} · ${revision || version}">${previewLabel}<span id="offline-test" hidden> · オフライン保存版</span></p>`;
 
-      return [
-        { tag: 'meta', attrs: { name: 'robots', content: 'noindex' }, injectTo: 'head' },
-        {
-          tag: 'aside',
-          attrs: { class: 'test-banner' },
-          children: `TEST · ${revision}<span id="offline-test" hidden> · オフライン保存版</span>`,
-          injectTo: 'body-prepend',
-        },
-      ];
-    },
-  } as const] : [])],
-}));
+  return {
+    base: preview ? `${pagesBase}test/` : mode === 'production' ? pagesBase : '/',
+    build: { target: 'safari15' },
+    plugins: [pagesOffline(preview), {
+      name: 'build-version',
+      transformIndexHtml(html: string) {
+        return {
+          html: html
+            .replace('id="build-version">ローカルビルド<', `id="build-version">${version}<`)
+            .replace('<!--preview-build-->', preview ? previewLine : ''),
+          tags: preview
+            ? [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' }, injectTo: 'head' }]
+            : [],
+        };
+      },
+    }],
+  };
+});

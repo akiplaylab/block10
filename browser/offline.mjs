@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 
 const base = '/block10/';
 const previewBase = base + 'test/pr-110/';
+const localBase = base + 'local/';
 const requestErrors = new WeakMap();
 const types = {
   html: 'text/html; charset=utf-8',
@@ -24,13 +25,22 @@ let browser;
 let directory;
 let production;
 let preview;
+let local;
 let update;
 
 async function build(name, path, mode) {
   const output = join(directory, name);
   const result = spawnSync(process.execPath, [
     'node_modules/vite/bin/vite.js', 'build', '--base', path, '--mode', mode, '--outDir', output,
-  ], { encoding: 'utf8', env: { ...process.env, VITE_TEST_PR: '110', VITE_TEST_SHA: '1234567' } });
+  ], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      VITE_BUILD_SHA: name === 'production' ? 'abcdef0123456789' : '',
+      VITE_TEST_PR: '110',
+      VITE_TEST_SHA: '123456789abcdef0',
+    },
+  });
   assert.equal(result.status, 0, result.error?.message ?? result.stdout + result.stderr);
   const files = new Map();
   for (const file of await readdir(output, { recursive: true, withFileTypes: true })) {
@@ -45,6 +55,7 @@ before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'block10-offline-'));
   production = await build('production', base, 'production');
   preview = await build('preview', previewBase, 'pages-test');
+  local = await build('local', localBase, 'production');
   const worker = production.get('service-worker.js').toString();
   const originalHtml = production.get('index.html');
   const nextHtml = Buffer.from(originalHtml.toString().replace('</head>', '<meta name="test-revision" content="2"></head>'));
@@ -68,8 +79,9 @@ async function start(t) {
     if (site.offline) return response.destroy();
     const path = new URL(request.url, 'http://localhost').pathname;
     const isPreview = path.startsWith(previewBase);
-    const name = path.slice((isPreview ? previewBase : base).length) || 'index.html';
-    const file = path.startsWith(base) && (isPreview ? preview : site.production).get(name);
+    const isLocal = path.startsWith(localBase);
+    const name = path.slice((isPreview ? previewBase : isLocal ? localBase : base).length) || 'index.html';
+    const file = path.startsWith(base) && (isPreview ? preview : isLocal ? local : site.production).get(name);
     if (!file) return response.writeHead(404).end();
     if (site.stall && !isPreview && name === 'pwa-512.png') {
       site.stalled = response;
@@ -134,7 +146,11 @@ async function reloadOffline(page, url, files, isPreview = false) {
   assert.ok(response?.fromServiceWorker());
   await page.locator('#play-ten').waitFor();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-  if (isPreview) await page.locator('#offline-test').waitFor({ state: 'visible' });
+  if (isPreview) {
+    await page.locator('#settings-open').click();
+    await page.locator('#settings #offline-test').waitFor({ state: 'visible' });
+    await page.locator('#settings-close').click();
+  }
   for (const [name, bytes] of files) {
     if (name === 'service-worker.js' || name === 'index.html') continue;
     const assetUrl = new URL(name, url).href;
@@ -348,14 +364,32 @@ test('a disconnected update preserves the old build and activates at the title a
 test('the production and PR preview have separate offline caches and learning history', scenario, async t => {
   const { page, origin, setOffline } = await start(t);
   await page.goto(origin + base);
+  assert.equal(await page.locator('#settings #build-version').textContent(), 'バージョン abcdef0');
+  assert.equal(await page.locator('[data-preview-revision], .test-banner').count(), 0);
   await ready(page);
   await page.locator('#play-ten').click();
   await answerRound(page, 'blocks');
   await page.goto(origin + previewBase);
+  await page.setViewportSize({ width: 390, height: 400 });
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+  assert.equal(await page.locator('.test-banner, :not(#settings *)[data-preview-revision]').count(), 0);
+  const revision = page.locator('#settings > [data-preview-revision]:last-child');
+  assert.equal(await revision.getAttribute('data-preview-revision'), 'TEST · PR #110 · 1234567');
+  assert.equal(await page.locator('#settings #build-version').textContent(), 'バージョン 1234567');
+  assert.equal(await revision.isVisible(), false);
+  await page.locator('#settings-open').click();
+  await revision.scrollIntoViewIfNeeded();
+  assert.equal(await revision.innerText(), 'TEST · PR #110');
+  assert.equal(await page.locator('#settings .build-version a').getAttribute('href'), 'https://akiplaylab.github.io/privacy/');
+  assert.ok(await page.locator('#settings').evaluate(dialog => dialog.scrollTop > 0));
+  await page.locator('#settings-close').click();
+  await revision.waitFor({ state: 'hidden' });
   await ready(page);
   await setOffline(true);
   await reloadOffline(page, origin + previewBase, preview, true);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.locator('#play-ten').click();
+  assert.equal(await revision.isVisible(), false);
   await answerRound(page, 'blocks');
   const saved = await page.evaluate(() => ({ ...localStorage }));
   assert.equal(JSON.parse(saved['block10.makeTen.history']).length, 1);
@@ -363,4 +397,10 @@ test('the production and PR preview have separate offline caches and learning hi
   await reloadOffline(page, origin + base, production);
   assert.equal(await page.locator('.test-banner').count(), 0);
   assert.equal((await page.evaluate(() => caches.keys())).length, 2);
+  await setOffline(false);
+  await page.goto(origin + localBase);
+  await page.locator('#settings-open').click();
+  assert.equal(await page.locator('#settings #build-version').innerText(), 'ローカルビルド');
+  assert.equal(await page.locator('[data-preview-revision], .test-banner').count(), 0);
+  await page.locator('#settings-close').click();
 });
