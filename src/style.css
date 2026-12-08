@@ -718,19 +718,6 @@ body[data-operation="subtraction"] .flyer { animation-name: fly-position, fly-sh
   .title-screen { padding-block: 24px 10px; }
 }
 
-.test-banner {
-  position: fixed;
-  z-index: 10;
-  inset-inline-end: 0.5rem;
-  bottom: max(0.5rem, env(safe-area-inset-bottom));
-  padding: 0.2rem 0.45rem;
-  border-radius: 0.35rem;
-  background: #fff;
-  color: #334155;
-  font: 600 0.7rem / 1.4 system-ui, sans-serif;
-  pointer-events: none;
-}
-
 .settings-dialog {
   width: min(calc(100% - 24px), 420px);
   max-height: calc(100% - 24px);

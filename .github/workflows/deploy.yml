@@ -98,8 +98,9 @@ jobs:
           repository="${GITHUB_REPOSITORY#*/}"
           npm run build:test -- --base "/${repository,,}/test/pr-$VITE_TEST_PR/"
           grep -Fq 'name="robots" content="noindex"' dist/index.html
-          grep -Fq "TEST · PR #$VITE_TEST_PR · ${VITE_TEST_SHA:0:7}" dist/index.html
-          grep -Fq "バージョン ${VITE_TEST_SHA:0:7}" dist/index.html
+          grep -Fq -e "data-preview-revision=\"TEST · PR #$VITE_TEST_PR · ${VITE_TEST_SHA:0:7}\"" \
+            -e "class=\"test-banner\">TEST · PR #$VITE_TEST_PR · ${VITE_TEST_SHA:0:7}<" dist/index.html
+          grep -Fq "id=\"build-version\">バージョン ${VITE_TEST_SHA:0:7}<" dist/index.html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pr-${{ matrix.preview.number }}-${{ matrix.preview.sha }}
@@ -129,7 +130,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$VITE_BUILD_SHA"
           npm run build
-          grep -Fq "バージョン ${VITE_BUILD_SHA:0:7}" dist/index.html
+          grep -Fq "id=\"build-version\">バージョン ${VITE_BUILD_SHA:0:7}<" dist/index.html
       - if: needs.preview.result != 'skipped'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -143,7 +144,8 @@ jobs:
             artifact="$RUNNER_TEMP/pages-previews/pr-$number-$sha"
             if [[ -f "$artifact/index.html" ]] &&
                grep -Fq 'name="robots" content="noindex"' "$artifact/index.html" &&
-               grep -Fq "TEST · PR #$number · ${sha:0:7}" "$artifact/index.html"; then
+               grep -Fq -e "data-preview-revision=\"TEST · PR #$number · ${sha:0:7}\"" \
+                 -e "class=\"test-banner\">TEST · PR #$number · ${sha:0:7}<" "$artifact/index.html"; then
               mv -- "$artifact" "dist/test/pr-$number"
             fi
           done < <(jq -r '.[] | "\(.number) \(.sha)"' <<< "$PREVIEWS")
