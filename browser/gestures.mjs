@@ -184,7 +184,6 @@ for (const operation of ['addition', 'subtraction']) {
 
       await page.locator('#settings-open').tap();
       await defaults(page, '#settings h2', true);
-      assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).touchAction), 'auto');
       await page.locator('#settings-close').tap();
       await defaults(page, '.equation', false);
 
@@ -318,33 +317,39 @@ test('going home during a block flight discards the unfinished round', async t =
   await page.locator('#next').waitFor();
 });
 
-test('touch zoom works at home and is suppressed during play', async t => {
+test('touch zoom is suppressed at home, in settings, and during play after rotation', async t => {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   await page.goto(url);
   const session = await context.newCDPSession(page);
-  async function pinch() {
-    const points = distance => [-distance, distance].map((offset, id) => ({ x: 186 + offset, y: 300, id }));
+  async function checkZoom(x, y, screen) {
+    const initialScale = await page.evaluate(() => visualViewport.scale);
+    const points = distance => [-distance, distance].map((offset, id) => ({ x: x + offset, y, id }));
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(20) });
     for (const distance of [35, 50, 65, 80]) {
       await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(distance) });
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert.equal(await page.evaluate(() => visualViewport.scale), initialScale, `${screen}: pinch`);
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(() => visualViewport.scale), initialScale, `${screen}: double tap`);
   }
 
-  await pinch();
-  await page.waitForFunction(() => visualViewport.scale > 1);
-  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+  await checkZoom(186, 300, 'home');
+  await page.locator('#settings-open').tap();
+  await page.setViewportSize({ width: 667, height: 375 });
+  const heading = await page.locator('#settings h2').boundingBox();
+  await checkZoom(heading.x + heading.width / 2, heading.y + heading.height / 2, 'settings');
+  await page.locator('#settings-close').tap();
   await page.locator('#play-ten').tap();
-
-  const initialScale = await page.evaluate(() => visualViewport.scale);
-  await pinch();
-  await page.touchscreen.tap(186, 300);
-  await page.touchscreen.tap(186, 300);
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  assert.equal(await page.evaluate(() => visualViewport.scale), initialScale);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await checkZoom(186, 300, 'play');
+  await page.locator('#home').tap();
+  await page.locator('#play-ten').waitFor();
 });
 
 test('a short landscape viewport can scroll to the settings and total picker controls', async t => {
@@ -354,11 +359,23 @@ test('a short landscape viewport can scroll to the settings and total picker con
   page.setDefaultTimeout(5000);
   await page.goto(url);
   await page.locator('#settings-open').tap();
-  assert.ok(await page.locator('#settings').evaluate(dialog => dialog.scrollHeight > dialog.clientHeight));
-  await page.locator('#reset-open').tap();
+  const settings = page.locator('#settings');
+  const { x, y, width, height } = await settings.boundingBox();
+  const session = await context.newCDPSession(page);
+  const scrollTop = await settings.evaluate(dialog => dialog.scrollTop);
+  const touchPoints = fraction => [{ x: x + width / 2, y: y + height * fraction }];
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchPoints(.8) });
+  for (const fraction of [.7, .6, .5, .4, .3, .2]) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touchPoints(fraction) });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(initial => document.querySelector('#settings').scrollTop > initial, scrollTop);
+  await page.locator('#reset-open').click();
+  await page.locator('#reset-settings[open]').waitFor();
   await defaults(page, '#reset-settings h2', true);
   await page.keyboard.press('Escape');
-  await page.locator('#settings-close').tap();
+  await page.locator('#reset-settings').waitFor({ state: 'hidden' });
+  await page.locator('#settings-close').click();
   await page.locator('#select-total').tap();
   await defaults(page, '#total-picker h2', true);
   await page.locator('#total-picker button[type=submit]').tap();
