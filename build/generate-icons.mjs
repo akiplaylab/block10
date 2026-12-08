@@ -70,8 +70,8 @@ try {
     <h1>Block10 icon · actual pixel sizes</h1>
     <main>
       <aside>
-        <section class="light">${smallIcons}</section>
-        <section class="dark">${smallIcons}</section>
+        <section class="light" aria-label="Light background">${smallIcons}</section>
+        <section class="dark" aria-label="Dark background">${smallIcons}</section>
         <section class="light">
           <figure><img class="ios" src="${images[180]}"><figcaption>180 px · iOS mask approximation</figcaption></figure>
           <figure><img src="${images[192]}"><figcaption>192 px · PWA</figcaption></figure>
@@ -79,7 +79,7 @@ try {
       </aside>
       <figure><img src="${images[512]}"><figcaption>512 px · PWA</figcaption></figure>
     </main>`, { waitUntil: 'load' });
-  const comparison = new URL('docs/screenshots/issue-145/', root);
+  const comparison = new URL('docs/screenshots/issue-147/', root);
   await mkdir(comparison, { recursive: true });
   await writeFile(new URL('icon-comparison.png', comparison), await page.screenshot({ animations: 'disabled' }));
 } finally {
