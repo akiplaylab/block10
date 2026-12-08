@@ -39,8 +39,11 @@ body {
     linear-gradient(180deg, var(--sky-top) 0%, var(--sky-horizon) 47%, var(--sky-low) 82%, var(--sky-bottom) 100%);
 }
 
-body.playing:not(:has(dialog[open])) {
+body, .settings-dialog {
   touch-action: pan-y;
+}
+
+body.playing:not(:has(dialog[open])) {
   overscroll-behavior: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -63,7 +66,6 @@ body[data-operation="subtraction"] {
 button {
   font: inherit;
   cursor: pointer;
-  touch-action: manipulation;
   -webkit-appearance: none;
   appearance: none;
 }
