@@ -59,4 +59,8 @@ npx playwright install chromium
 npm run generate:icons
 ```
 
-生成先は public/ の favicon.ico（16 / 32 / 48 px）、apple-touch-icon.png（180 px）、pwa-192.png と pwa-512.png、および [サイズ比較画像](screenshots/issue-147/icon-comparison.png) です。変更時は原本を編集し、生成物を再生成してください。iOS / iPadOS 向け画像は背景を全面に敷き、外側のマスクは OS が適用します。PWA Manifest は通常アイコンとして配信し、Service Worker のキャッシュ版はビルド時に生成画像のハッシュで更新されます。
+原本を変更したら、上記の手順で `public/` の Apple Touch Icon（180 px）、PWA アイコン（192 / 512 px）、favicon（`favicon.ico` の 16 / 32 / 48 px）を再生成します。Apple Touch Icon と PWA アイコンは原本の白背景、余白、光沢を使います。iOS / iPadOS では OS が外側のマスクを適用します。
+
+favicon は原本の虹色と形状を使い、背景と光沢を省きます。本体とピースを中心基準で 117% に拡大し、16 px 換算で全幅 0.5 px のネイビーの輪郭を塗りの下に描きます。favicon のみ再生成する場合は `npm run generate:icons -- --favicon-only` を実行します。コマンドは [ライト・ダーク・赤茶色での実サイズ比較画像](screenshots/issue-156/favicon-comparison.png) も更新します。
+
+Service Worker のキャッシュ版はビルド時に favicon を含む配信ファイルのハッシュで更新されます。

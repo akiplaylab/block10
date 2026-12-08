@@ -19,7 +19,7 @@
     <path id="body" d="M25 27 H67.70177871865297 Q69.70177871865297 27 69.70177871865297 29 V50.29822128134703 Q69.70177871865297 52.29822128134703 71.70177871865297 52.29822128134703 H93 Q95 52.29822128134703 95 54.29822128134703 V97 Q95 107 85 107 H25 Q15 107 15 97 V37 Q15 27 25 27 Z"/>
     <rect id="piece" x="69.70177871865297" y="27" width="25.298221281347033" height="25.298221281347033" rx="4"/>
   </defs>
-  <rect width="120" height="120" fill="#FFFFFF"/>
+  <rect id="background" width="120" height="120" fill="#FFFFFF"/>
   <use href="#body" fill="url(#rainbow)"/>
   <use href="#body" fill="url(#gloss)"/>
   <g transform="translate(10 -10) rotate(10 82.35088935932649 39.64911064067351)">
